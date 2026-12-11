@@ -49,7 +49,7 @@ function createRenderer() {
   scene.add(engineRoot);
   renderer.setAnimationLoop((_, frame) => {
     const delta = Math.min(clock.getDelta(), 0.05);
-    if (mixer) mixer.update(delta);
+    if (mixer) mixer.update(delta); updateHeadsetControls(frame, delta);
     if (!session && !document.body.classList.contains('camera-mode')) engineRoot.rotation.y += delta * 0.12;
     renderer.render(scene, camera);
   });
@@ -248,3 +248,29 @@ for(const [label,pattern] of Object.entries(completePartSets)){let visible=true;
 const restoreAllParts=document.createElement('button');restoreAllParts.type='button';restoreAllParts.textContent='Show all parts';Object.assign(restoreAllParts.style,{minHeight:'37px',border:'1px solid rgba(109,227,236,.4)',borderRadius:'8px',padding:'6px 9px',background:'rgba(109,227,236,.17)',color:'#b5f5f5',font:'600 9px monospace',cursor:'pointer'});restoreAllParts.addEventListener('click',()=>verifiedPartResets.forEach(reset=>reset()));partPanel.append(restoreAllParts);
 const refreshVerifiedPartCounts=setInterval(()=>{if(engineRoot?.children.length){let total=0,covered=0;engineRoot.traverse(obj=>{if(obj.isMesh){total++;if(Object.values(completePartSets).some(pattern=>modelPartMatches(obj,pattern)))covered++;}});partPanel.querySelectorAll('button[aria-pressed]').forEach((button,index)=>{const [label,pattern]=Object.entries(completePartSets)[index];let count=0;engineRoot.traverse(obj=>{if(obj.isMesh&&modelPartMatches(obj,pattern))count++;});button.textContent=(button.getAttribute('aria-pressed')==='true'?'Hide ':'Show ')+label+' · '+count;button.disabled=count===0;});verifiedTitle.textContent='ENGINE PARTS · '+covered+'/'+total+' MESHES';clearInterval(refreshVerifiedPartCounts);}},250);
 const resetAllVerifiedParts=()=>verifiedPartResets.forEach(reset=>reset());$('exitButton').addEventListener('click',resetAllVerifiedParts,{capture:true});renderer.xr.addEventListener('sessionend',resetAllVerifiedParts);
+// Headset-native 3D controls: these render in immersive VR even when DOM overlay is unavailable.
+const xrPanelCanvas = document.createElement('canvas');
+xrPanelCanvas.width = 640; xrPanelCanvas.height = 1300;
+const xrPanelContext = xrPanelCanvas.getContext('2d');
+const xrPanelTexture = new THREE.CanvasTexture(xrPanelCanvas);
+const xrPanel = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 1.26), new THREE.MeshBasicMaterial({ map: xrPanelTexture, transparent: true, depthTest: false, side: THREE.DoubleSide }));
+xrPanel.renderOrder = 1000; xrPanel.position.set(-0.72, 0, -1.15); xrPanel.visible = false;
+const xrRaycaster = new THREE.Raycaster();
+const xrControllers = [];
+const xrHandDrag = { source: null, offset: new THREE.Vector3() };
+const xrControllerPoint = new THREE.Vector3();
+let xrPanelReady = false;
+function drawWorldPartPanel() {
+  const ctx = xrPanelContext, w = xrPanelCanvas.width, h = xrPanelCanvas.height;
+  ctx.clearRect(0, 0, w, h); ctx.fillStyle = 'rgba(7,12,17,.94)'; ctx.strokeStyle = 'rgba(109,227,236,.7)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.roundRect(8, 8, w - 16, h - 16, 26); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#6de3ec'; ctx.font = '700 29px Arial'; ctx.fillText('V6 ENGINE · CONTROLS', 32, 53); ctx.fillStyle = '#b8c6cc'; ctx.font = '19px Arial'; ctx.fillText('Aim controller + trigger to select', 32, 82); ctx.fillText('Pinch/grip engine to move · thumbstick repositions', 32, 108);
+  const entries = Object.entries(completePartSets);
+  entries.forEach(([label], i) => { const button = partPanel.querySelectorAll('button[aria-pressed]')[i]; const y = 132 + i * 43; const visible = button?.getAttribute('aria-pressed') === 'true'; ctx.fillStyle = visible ? 'rgba(109,227,236,.16)' : 'rgba(255,139,82,.12)'; ctx.strokeStyle = visible ? 'rgba(109,227,236,.55)' : 'rgba(255,139,82,.4)'; ctx.beginPath(); ctx.roundRect(24,y,w-48,37,8); ctx.fill(); ctx.stroke(); ctx.fillStyle=visible?'#c8fbff':'#ffd0ba'; ctx.font='600 19px Arial'; ctx.fillText((visible?'HIDE  ':'SHOW  ')+label,40,y+25,w-80); });
+  const y=132+entries.length*43+8; [['SHOW ALL PARTS',y,'all'],[playing?'PAUSE ENGINE':'PLAY ENGINE',y+49,'play'],['BACK HOME',y+98,'back']].forEach(([label,top,action])=>{ctx.fillStyle=action==='back'?'rgba(255,139,82,.25)':'rgba(109,227,236,.2)';ctx.strokeStyle=action==='back'?'rgba(255,139,82,.75)':'rgba(109,227,236,.65)';ctx.beginPath();ctx.roundRect(24,top,w-48,40,9);ctx.fill();ctx.stroke();ctx.fillStyle='#f3f7f8';ctx.font='700 20px Arial';ctx.textAlign='center';ctx.fillText(label,w/2,top+27);ctx.textAlign='left';}); xrPanelTexture.needsUpdate=true;
+}
+function hitWorldPanel(uv){const x=uv.x*xrPanelCanvas.width,y=(1-uv.y)*xrPanelCanvas.height,i=Math.floor((y-132)/43),entries=Object.entries(completePartSets);if(x>=24&&x<=616&&i>=0&&i<entries.length&&(y-132)%43<=37)partPanel.querySelectorAll('button[aria-pressed]')[i]?.click();else{const footer=132+entries.length*43+8;if(y>=footer&&y<=footer+40)restoreAllParts.click();else if(y>=footer+49&&y<=footer+89)$('xrPlay').click();else if(y>=footer+98&&y<=footer+138)$('exitButton').click();}drawWorldPartPanel();}
+function setupHeadsetControls(){if(xrPanelReady||!renderer||!scene||!camera)return;xrPanelReady=true;scene.add(camera);camera.add(xrPanel);drawWorldPartPanel();for(let i=0;i<2;i++){const c=renderer.xr.getController(i);c.addEventListener('connected',e=>c.userData.inputSource=e.data);c.addEventListener('disconnected',()=>{c.userData.inputSource=null;c.userData.grabbing=false;});c.addEventListener('selectstart',()=>{xrRaycaster.setFromXRController(c);const hit=xrRaycaster.intersectObject(xrPanel,false)[0];if(hit?.uv)hitWorldPanel(hit.uv);});c.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-4)]),new THREE.LineBasicMaterial({color:0x6de3ec,transparent:true,opacity:.8})));scene.add(c);xrControllers.push(c);}}
+function updateHeadsetControls(frame,delta){if(!session||!engineRoot||!frame)return;const ref=renderer.xr.getReferenceSpace();for(const source of session.inputSources){if(!source.hand||!ref)continue;const t=source.hand.get('thumb-tip'),i=source.hand.get('index-finger-tip');if(!t||!i)continue;const a=frame.getJointPose(t,ref),b=frame.getJointPose(i,ref);if(!a||!b)continue;const p1=new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().fromArray(a.transform.matrix)),p2=new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().fromArray(b.transform.matrix)),pinch=p1.distanceTo(p2)<.04,mid=p1.add(p2).multiplyScalar(.5);if(pinch&&!xrHandDrag.source&&mid.distanceTo(engineRoot.position)<.9){xrHandDrag.source=source;xrHandDrag.offset.copy(engineRoot.position).sub(mid);}if(pinch&&xrHandDrag.source===source)engineRoot.position.copy(mid).add(xrHandDrag.offset);if(!pinch&&xrHandDrag.source===source)xrHandDrag.source=null;}for(const c of xrControllers){const pad=c.userData.inputSource?.gamepad;if(!pad)continue;c.getWorldPosition(xrControllerPoint);const grip=Boolean(pad.buttons?.[1]?.pressed);if(grip&&!c.userData.grabbing&&xrControllerPoint.distanceTo(engineRoot.position)<1){c.userData.grabbing=true;c.userData.grabOffset=engineRoot.position.clone().sub(xrControllerPoint);}if(grip&&c.userData.grabbing)engineRoot.position.copy(xrControllerPoint).add(c.userData.grabOffset);if(!grip)c.userData.grabbing=false;if(!grip&&!xrHandDrag.source){const a=pad.axes||[],x=Math.abs(a[2]||0)>.16?a[2]:(Math.abs(a[0]||0)>.16?a[0]:0),z=Math.abs(a[3]||0)>.16?a[3]:(Math.abs(a[1]||0)>.16?a[1]:0);engineRoot.position.x-=x*delta*.8;engineRoot.position.z+=z*delta*.8;}}}
+renderer.xr.addEventListener('sessionstart',()=>{setupHeadsetControls();xrPanel.visible=true;drawWorldPartPanel();});
+renderer.xr.addEventListener('sessionend',()=>{xrPanel.visible=false;xrHandDrag.source=null;});
