@@ -69,7 +69,7 @@ async function loadEngine() {
     const size = bounds.getSize(new THREE.Vector3());
     const center = bounds.getCenter(new THREE.Vector3());
     const maxDimension = Math.max(size.x, size.y, size.z) || 1;
-    const scale = 1.65 / maxDimension;
+    const scale = 1.05 / maxDimension;
     model.scale.setScalar(scale);
     model.position.sub(center.multiplyScalar(scale));
     engineRoot.add(model);
@@ -120,7 +120,7 @@ async function enterExperience() {
       domOverlay: { root: hud }
     });
     await renderer.xr.setSession(session);
-    engineRoot.position.set(0, 1.15, -1.7);
+    engineRoot.position.set(0, 0.88, -1.45);
     engineRoot.rotation.set(0, 0, 0);
     document.body.classList.add('in-xr');
     hud.hidden = false;
