@@ -217,7 +217,7 @@ const completePartSets = {
   'Rocker pins / wheels': /Rocker_Arm_pin|Rocker_arm_wheel/i,
   'Valve springs': /Valve_Spring/i,
   'Valves': /Valve_V6_engine/i,
-  'Bolts / fasteners': /91280A171_Medium-Strength_Class_8\.8_Steel_Hex_Head_Screw/i,
+  'Bolts / fasteners': /Screw|Bolt|Fastener_Medium-Strength_Class_8\.8_Steel_Hex_Head_Screw/i,
 };
 partPanel.replaceChildren(); partButtons.length = 0;
 const fullTitle = document.createElement('p'); fullTitle.textContent = 'ENGINE PARTS · 174 MESHES'; Object.assign(fullTitle.style,{margin:'2px 3px 4px',color:'#a7bbc4',fontSize:'9px',letterSpacing:'.12em'}); partPanel.append(fullTitle);
