@@ -168,3 +168,27 @@ loadEngine();
 
 // Show feedback immediately while the browser waits for camera permission.
 $('enterButton').addEventListener('click', () => updateStatus('STARTING MIXED REALITY', 'Allow camera access in the browser prompt.'), { capture: true });
+
+
+// Mixed-reality part controls (match the Blender-exported node names).
+const partSets = {
+  'Engine covers': /front_cover|cover_2|oil_pan/i,
+  'Cylinder heads': /cylinder_head_v6_engine/i,
+  'Intake & air filter': /intake_manifold|air_filter/i,
+  'Exhaust system': /exhaust_manifold|turbo_v6|hose_[12]/i,
+  'Pistons & rods': /piston_head|piston_pin|piston_arm/i,
+  Valvetrain: /cam_shaft|cam_s_retainer|rocker_arm|valve_spring|valve_v6_engine/i,
+};
+const partPanel = document.createElement('aside');
+partPanel.setAttribute('aria-label', 'Engine part visibility');
+Object.assign(partPanel.style, { position:'fixed', right:'16px', top:'82px', width:'min(220px,42vw)', maxHeight:'calc(100dvh - 110px)', overflowY:'auto', display:'flex', flexDirection:'column', gap:'7px', padding:'12px', border:'1px solid rgba(255,255,255,.18)', borderRadius:'14px', background:'rgba(7,12,17,.82)', color:'#e8f0f2', font:'10px monospace', pointerEvents:'auto', zIndex:'9', backdropFilter:'blur(16px)' });
+const partTitle = document.createElement('p'); partTitle.textContent = 'ENGINE PARTS'; Object.assign(partTitle.style,{margin:'2px 3px 4px',color:'#a7bbc4',fontSize:'9px',letterSpacing:'.16em'}); partPanel.append(partTitle);
+const partButtons = [];
+function togglePart(pattern, visible) { engineRoot.traverse((obj) => { if (obj.isMesh && pattern.test(obj.name)) obj.visible = visible; }); }
+for (const [label, pattern] of Object.entries(partSets)) {
+  const button = document.createElement('button'); let visible = true; button.type='button'; button.textContent = 'Hide ' + label; button.setAttribute('aria-pressed','true');
+  Object.assign(button.style,{minHeight:'39px',border:'1px solid rgba(109,227,236,.3)',borderRadius:'8px',padding:'7px 10px',background:'rgba(255,255,255,.07)',color:'#8cebf0',textAlign:'left',font:'600 10px monospace',cursor:'pointer',touchAction:'manipulation'});
+  button.addEventListener('click',()=>{visible=!visible;togglePart(pattern,visible);button.textContent=(visible?'Hide ':'Show ')+label;button.setAttribute('aria-pressed',String(visible));}); partButtons.push(()=>{visible=true;togglePart(pattern,true);button.textContent='Hide '+label;button.setAttribute('aria-pressed','true');}); partPanel.append(button);
+}
+const showParts = document.createElement('button'); showParts.type='button'; showParts.textContent='Show all parts'; Object.assign(showParts.style,{minHeight:'39px',border:'1px solid rgba(109,227,236,.4)',borderRadius:'8px',padding:'7px 10px',background:'rgba(109,227,236,.17)',color:'#b5f5f5',font:'600 10px monospace',cursor:'pointer'}); showParts.addEventListener('click',()=>partButtons.forEach((reset)=>reset())); partPanel.append(showParts); hud.append(partPanel);
+$('exitButton').textContent = 'BACK HOME ↩';
