@@ -61,6 +61,7 @@ async function loadEngine() {
     const draco = new DRACOLoader();
     draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
     loader.setDRACOLoader(draco);
+    loader.dracoLoader = draco;
     const gltf = await loader.loadAsync(new URL('assets/v6-engine.glb', import.meta.url).href);
     const model = gltf.scene;
     model.updateMatrixWorld(true);
@@ -109,7 +110,6 @@ async function startCameraPassthrough() {
   }
 }
 async function enterExperience() {
-  if (!engineRoot?.children.length) { message('The 3D engine is still loading. Try again in a moment.'); return; }
   if (!navigator.xr) { await startCameraPassthrough(); return; }
   try {
     const arSupported = await navigator.xr.isSessionSupported('immersive-ar');
@@ -160,4 +160,7 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
 });
 loadEngine();
+
+
+
 
