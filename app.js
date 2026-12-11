@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/DRACOLoader.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('engineCanvas');
@@ -56,7 +57,11 @@ function createRenderer() {
 async function loadEngine() {
   createRenderer();
   try {
-    const gltf = await new GLTFLoader().loadAsync(new URL('assets/v6-engine.glb', import.meta.url).href);
+    const loader = new GLTFLoader();
+    const draco = new DRACOLoader();
+    draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+    loader.setDRACOLoader(draco);
+    const gltf = await loader.loadAsync(new URL('assets/v6-engine.glb', import.meta.url).href);
     const model = gltf.scene;
     model.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(model);
@@ -155,3 +160,4 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
 });
 loadEngine();
+
