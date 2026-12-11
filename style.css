@@ -31,3 +31,6 @@
 .camera-mode .toast.show{transform:translateY(0)}
 @media(max-width:520px){.actions{gap:9px;margin-top:24px}.mobile-view-button{min-height:49px;padding:0 13px}.camera-mode .engine-canvas{inset:0;width:100vw;height:100dvh}.camera-mode .mobile-panel-toggle{right:10px;width:44px;height:44px}.camera-mode .parts-panel{left:10px;right:auto;top:calc(env(safe-area-inset-top,0px) + 64px);bottom:auto;width:min(230px,72vw);max-height:min(56dvh,420px)}}
 
+/* Keep the three-dot panel toggle available in tracked AR and VR sessions. */
+.in-xr .mobile-panel-toggle{position:fixed;z-index:10;top:calc(env(safe-area-inset-top,0px) + 12px);right:12px;width:48px;height:48px;display:flex;align-items:center;justify-content:center;gap:4px;border:1px solid rgba(255,255,255,.22);border-radius:15px;background:rgba(7,12,17,.82);backdrop-filter:blur(16px);pointer-events:auto;touch-action:manipulation;cursor:pointer}
+

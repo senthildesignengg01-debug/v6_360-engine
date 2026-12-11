@@ -4,10 +4,9 @@ import { DRACOLoader } from 'https://cdn.jsdelivr.net/npm/three@0.180.0/examples
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('engineCanvas');
-const cameraFeed = $('cameraFeed');
 const hud = $('xrHud');
 const toast = $('toast');
-let renderer, scene, camera, session, cameraStream, mixer, actions = [], engineRoot, engineLoadPromise, playing = true, timer;
+let renderer, scene, camera, session, mixer, actions = [], engineRoot, engineLoadPromise, placementReticle, hitTestSource, hitTestPose, hitTestResult, arAnchor, arPlacementActive = false, arPlaced = false, xrPanelHidden = false, engineHalfHeight = 0.5, playing = true, timer;
 const partMeshes = new Map();
 const xrPanelCanvas = document.createElement('canvas');
 xrPanelCanvas.width = 640;
@@ -62,8 +61,8 @@ function drawXRPanel() {
   ctx.fillStyle = '#6de3ec'; ctx.font = '700 28px Arial';
   ctx.fillText('V6 ENGINE · CONTROLS', 34, 58);
   ctx.fillStyle = '#a7bbc4'; ctx.font = '20px Arial';
-  ctx.fillText('Hold both controller grips while aiming at engine to move', 34, 88);
-  ctx.fillText('Panel stays fixed. Use a trigger to hide or show parts', 34, 114);
+  ctx.fillText(arPlacementActive && !arPlaced ? 'Aim at your work area, then press trigger' : 'Engine stays fixed in your room as you walk around', 34, 88);
+  ctx.fillText(arPlacementActive && !arPlaced ? 'Point at floor or desk to place the 3D model' : 'Use a trigger to hide or show parts', 34, 114);
   Object.entries(partPatterns).forEach(([id], index) => {
     const button = document.querySelector(`[data-part="${id}"]`);
     const y = 138 + index * 43;
@@ -121,6 +120,11 @@ function setupXRPanel() {
       setTimeout(() => {
         const bothTriggersHeld = xrControllers.filter((item) => item.userData.inputSource?.gamepad?.buttons?.[0]?.pressed).length > 1;
         if (bothTriggersHeld) return;
+        if (arPlacementActive && !arPlaced) {
+          if (hitTestPose) placeEngineAtHit(hitTestResult, hitTestPose);
+          else message('Aim at a floor or desk until the placement ring appears.');
+          return;
+        }
         xrRaycaster.setFromXRController(controller);
         const hit = xrRaycaster.intersectObject(xrPanel, false)[0];
         const engineHit = xrRaycaster.intersectObject(engineRoot, true)[0];
@@ -275,12 +279,21 @@ function createRenderer() {
   const fill = new THREE.DirectionalLight(0x7bdce9, 2.0); fill.position.set(-4, 1, -3); scene.add(fill);
   engineRoot = new THREE.Group();
   scene.add(engineRoot);
+  placementReticle = new THREE.Mesh(
+    new THREE.RingGeometry(0.13, 0.17, 40),
+    new THREE.MeshBasicMaterial({ color: 0x6de3ec, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
+  );
+  placementReticle.geometry.rotateX(-Math.PI / 2);
+  placementReticle.matrixAutoUpdate = false;
+  placementReticle.visible = false;
+  scene.add(placementReticle);
   setupXRPanel();
   renderer.setAnimationLoop((_, frame) => {
     const delta = Math.min(clock.getDelta(), 0.05);
     if (mixer) mixer.update(delta);
+    updateARPlacement(frame);
     updateEngineGrab();
-    xrPanel.visible = Boolean(session);
+    xrPanel.visible = Boolean(session) && !xrPanelHidden;
     if (!session && !document.body.classList.contains('camera-mode')) engineRoot.rotation.y += delta * 0.12;
     renderer.render(scene, camera);
   });
@@ -303,6 +316,7 @@ async function loadEngine() {
     const maxDimension = Math.max(size.x, size.y, size.z) || 1;
     const scale = 1.05 / maxDimension;
     engineScale = scale;
+    engineHalfHeight = Math.max(0.1, size.y * scale * 0.5);
     model.scale.setScalar(scale);
     model.position.sub(center.multiplyScalar(scale));
     engineRoot.add(model);
@@ -321,100 +335,193 @@ async function loadEngine() {
     return false;
   }
 }
-async function startCameraPassthrough() {
-  updateStatus('PREPARING MOBILE 3D VIEW', 'Loading the engine model before opening the camera.');
-  if (engineLoadPromise && !(await engineLoadPromise)) {
-    updateStatus('ENGINE MODEL UNAVAILABLE', 'Reload the page and check the internet connection, then try again.');
-    message('The engine model did not load, so the camera view was not started.');
+function setObjectPose(object, pose, verticalOffset = 0) {
+  const matrix = new THREE.Matrix4().fromArray(pose.transform.matrix);
+  const position = new THREE.Vector3();
+  const quaternion = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+  matrix.decompose(position, quaternion, scale);
+  object.position.copy(position);
+  object.position.y += verticalOffset;
+  object.quaternion.copy(quaternion);
+}
+function updateARPlacement(frame) {
+  if (!session || !frame) return;
+  const referenceSpace = renderer.xr.getReferenceSpace();
+  if (arAnchor && arPlaced) {
+    const pose = frame.getPose(arAnchor.anchorSpace, referenceSpace);
+    if (pose) setObjectPose(engineRoot, pose, engineHalfHeight);
     return;
   }
-  if (!navigator.mediaDevices?.getUserMedia) {
-    updateStatus('CAMERA UNAVAILABLE', 'Open this site over HTTPS in a browser with camera access.');
-    message('Camera access needs localhost or HTTPS in a browser with a camera.'); return;
-  }
-  updateStatus('ALLOW CAMERA ACCESS', 'Choose Allow in the browser camera permission prompt.');
-  message('Allow camera access to place the 3D engine in your room.');
-  try {
-    try { cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }); }
-    catch { cameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
-    cameraFeed.srcObject = cameraStream;
-    await cameraFeed.play();
-    cameraFeed.hidden = false;
-    document.body.classList.add('camera-mode');
-    document.body.appendChild(canvas);
-    document.body.classList.remove('mobile-panel-open');
-    $('mobilePanelToggle').setAttribute('aria-expanded', 'false');
-    $('mobilePanelToggle').setAttribute('aria-label', 'Show engine parts panel');
-    camera.position.set(0, 0, 0);
-    camera.rotation.set(0, 0, 0);
-    camera.fov = 48; camera.updateProjectionMatrix();
-    engineRoot.scale.setScalar(1.25);
-    engineRoot.position.set(0, 0, -2.1);
-    engineRoot.rotation.set(0, 0, 0);
-    resizeRendererView();
-    hud.hidden = false;
-    updateStatus('MOBILE 3D VIEW ACTIVE', 'The engine is in the camera view. Drag on it to rotate; use the three-dot button for part controls.');
-  } catch (error) {
-    console.error(error);
-    if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
-      updateStatus('CAMERA PERMISSION NEEDED', 'Allow camera access in browser settings, then press View on Mobile again.');
-      message('Camera permission was blocked. Allow it in the browser, then try again.');
-    } else {
-      updateStatus('CAMERA START FAILED', 'Check that the camera is connected and not in use by another app.');
-      message('Could not start the camera. Check that it is connected and available.');
-    }
+  if (!arPlacementActive || arPlaced || !hitTestSource) return;
+  const result = frame.getHitTestResults(hitTestSource)[0] || null;
+  hitTestResult = result;
+  hitTestPose = result?.getPose(referenceSpace) || null;
+  placementReticle.visible = Boolean(hitTestPose);
+  if (hitTestPose) {
+    placementReticle.matrix.fromArray(hitTestPose.transform.matrix);
+    placementReticle.matrixWorldNeedsUpdate = true;
+    updateStatus('AIM AT YOUR WORK AREA', 'Point at the floor or desk, then press the trigger to place the engine.');
+  } else {
+    updateStatus('SCANNING FOR A SURFACE', 'Slowly look at the floor or desk until the placement ring appears.');
   }
 }
-async function enterExperience() {
-  updateStatus('CHECKING VR HEADSET', 'Starting the headset experience. Use View on Mobile for phone camera passthrough.');
-  if (!navigator.xr) {
-    updateStatus('VR HEADSET NOT AVAILABLE', 'Use View on Mobile to see the engine with your phone camera.');
-    message('VR is available on a supported headset. On a phone, choose View on Mobile.');
+function placeEngineAtHit(result = hitTestResult, pose = hitTestPose) {
+  if (!pose || arPlaced) return;
+  setObjectPose(engineRoot, pose, engineHalfHeight);
+  engineRoot.visible = true;
+  arPlaced = true;
+  placementReticle.visible = false;
+  drawXRPanel();
+  updateStatus('ENGINE PLACED IN YOUR ROOM', 'Walk around it to inspect the 3D model. It stays fixed at this spot.');
+  if (result?.createAnchor) {
+    result.createAnchor().then((anchor) => { if (session && arPlaced) arAnchor = anchor; }).catch(() => {});
+  }
+}
+function placeEngineAheadOfViewer(xrSession) {
+  return new Promise((resolve) => {
+    xrSession.requestAnimationFrame((_, frame) => {
+      const referenceSpace = renderer.xr.getReferenceSpace();
+      const pose = referenceSpace && frame.getViewerPose(referenceSpace);
+      if (pose) {
+        const viewer = pose.transform.position;
+        const orientation = pose.transform.orientation;
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(orientation.x, orientation.y, orientation.z, orientation.w));
+        forward.y = 0;
+        if (forward.lengthSq() < 0.001) forward.set(0, 0, -1);
+        forward.normalize();
+        engineRoot.position.set(viewer.x + forward.x * 1.6, engineHalfHeight, viewer.z + forward.z * 1.6);
+        engineRoot.rotation.set(0, Math.atan2(-forward.x, -forward.z), 0);
+      }
+      engineRoot.visible = true;
+      arPlaced = true;
+      resolve();
+    });
+  });
+}
+async function startARExperience() {
+  updateStatus('PREPARING ROOM-PLACED ENGINE', 'Loading the 3D engine and checking room-tracking support.');
+  if (engineLoadPromise && !(await engineLoadPromise)) {
+    updateStatus('ENGINE MODEL UNAVAILABLE', 'Reload the page and try again after the model finishes loading.');
+    message('The engine model could not load.');
+    return;
+  }
+  if (!navigator.xr || !(await navigator.xr.isSessionSupported('immersive-ar'))) {
+    updateStatus('ROOM AR NOT SUPPORTED', 'Open this page in Meta Quest Browser or an AR-enabled mobile browser.');
+    message('This browser does not provide room-tracked AR. The engine needs WebXR tracking to stay fixed in your room.');
     return;
   }
   try {
-    const arSupported = await navigator.xr.isSessionSupported('immersive-ar');
-    const mode = arSupported ? 'immersive-ar' : (await navigator.xr.isSessionSupported('immersive-vr') ? 'immersive-vr' : null);
-    if (!mode) {
-      updateStatus('VR HEADSET NOT AVAILABLE', 'Use View on Mobile to see the engine with your phone camera.');
-      message('No supported VR headset was found. Choose View on Mobile on a phone.');
-      return;
-    }
-    session = await navigator.xr.requestSession(mode, {
-      optionalFeatures: ['local-floor', 'bounded-floor', 'dom-overlay'],
+    arPlacementActive = true;
+    arPlaced = false;
+    xrPanelHidden = false;
+    arAnchor = null;
+    hitTestPose = null;
+    hitTestResult = null;
+    $('mobilePanelToggle').setAttribute('aria-expanded', 'false');
+    $('mobilePanelToggle').setAttribute('aria-label', 'Show engine parts panel');
+    engineRoot.visible = false;
+    engineRoot.scale.setScalar(1);
+    placementReticle.visible = false;
+    session = await navigator.xr.requestSession('immersive-ar', {
+      requiredFeatures: ['local-floor'],
+      optionalFeatures: ['hit-test', 'anchors', 'plane-detection', 'dom-overlay'],
       domOverlay: { root: hud }
     });
     await renderer.xr.setSession(session);
+    document.body.classList.add('in-xr');
+    hud.hidden = false;
+    xrPanel.visible = true;
+    await placeExperienceAtInitialView(session);
+    if (session.requestHitTestSource) {
+      try {
+        const viewerSpace = await session.requestReferenceSpace('viewer');
+        hitTestSource = await session.requestHitTestSource({ space: viewerSpace });
+      } catch (error) {
+        console.warn('AR surface placement is unavailable; placing the engine in front of the viewer.', error);
+      }
+    }
+    if (hitTestSource) {
+      updateStatus('AIM AT YOUR WORK AREA', 'Point at the floor or desk, then press the trigger to place the engine.');
+    } else {
+      await placeEngineAheadOfViewer(session);
+      arPlacementActive = false;
+      updateStatus('ENGINE FIXED IN YOUR ROOM', 'Walk around the engine to inspect it. It stays at its placed spot.');
+    }
+    drawXRPanel();
+    session.addEventListener('select', () => {
+      if (arPlacementActive && !arPlaced) {
+        if (hitTestPose) placeEngineAtHit(hitTestResult, hitTestPose);
+        else message('Aim at a floor or desk until the placement ring appears.');
+      }
+    });
+    session.addEventListener('end', finishXR, { once: true });
+  } catch (error) {
+    console.error(error);
+    updateStatus('ROOM AR COULD NOT START', 'Check the headset browser’s WebXR support and try again.');
+    message('Room-tracked AR could not start in this browser.');
+    if (session) { const failedSession = session; session = null; await failedSession.end().catch(() => {}); }
+    document.body.classList.remove('in-xr');
+    hud.hidden = true;
+    xrPanel.visible = false;
+    engineRoot.visible = true;
+    arPlacementActive = false; arPlaced = false; hitTestSource = null; hitTestPose = null; hitTestResult = null; arAnchor = null;
+    placementReticle.visible = false;
+  }
+}
+async function enterExperience() {
+  updateStatus('CHECKING VR HEADSET', 'Starting the immersive VR engine. Use View on Mobile to place it in passthrough.');
+  if (!navigator.xr || !(await navigator.xr.isSessionSupported('immersive-vr'))) {
+    updateStatus('VR HEADSET NOT AVAILABLE', 'Use View on Mobile on a browser with room-tracked AR support.');
+    message('This browser does not support immersive VR.');
+    return;
+  }
+  try {
+    session = await navigator.xr.requestSession('immersive-vr', {
+      optionalFeatures: ['local-floor', 'bounded-floor', 'dom-overlay'],
+      domOverlay: { root: hud }
+    });
+    arPlacementActive = false;
+    arPlaced = false;
+    xrPanelHidden = false;
+    engineRoot.visible = true;
+    await renderer.xr.setSession(session);
     await placeExperienceAtInitialView(session);
     engineRoot.userData.twoHandGrabOffset = null;
-    // The control panel keeps its fixed scene anchor; only engineRoot responds to grab gestures.
     document.body.classList.add('in-xr');
     hud.hidden = false;
     xrPanel.visible = true;
     drawXRPanel();
-    updateStatus(mode === 'immersive-ar' ? 'HEADSET PASSTHROUGH ACTIVE' : 'VR SESSION ACTIVE', 'The panel is fixed. Use triggers for part controls; hold both grips while aiming at the engine to move it.');
+    updateStatus('VR SESSION ACTIVE', 'Use controller triggers for parts; the engine stays anchored in front of you.');
     session.addEventListener('end', finishXR, { once: true });
   } catch (error) {
     console.error(error);
-    updateStatus('VR SESSION FAILED', 'Check headset browser permissions, then try Enter VR Headset again.');
-    message('Could not start the headset experience. Use View on Mobile on a phone.');
+    updateStatus('VR SESSION FAILED', 'Check the headset browser and try Enter VR Headset again.');
+    message('Could not start the VR session.');
   }
 }
 function finishXR() {
   document.body.classList.remove('in-xr');
   hud.hidden = true;
   xrPanel.visible = false;
+  xrPanelHidden = false;
+  placementReticle.visible = false;
+  if (hitTestSource) hitTestSource.cancel();
+  hitTestSource = null; hitTestPose = null; hitTestResult = null; arAnchor = null;
+  arPlacementActive = false; arPlaced = false;
+  $('mobilePanelToggle').setAttribute('aria-expanded', 'false');
+  $('mobilePanelToggle').setAttribute('aria-label', 'Show engine parts panel');
   engineRoot.userData.twoHandGrabOffset = null;
   session = null;
+  engineRoot.visible = true;
   engineRoot.position.set(0, 0, 0);
+  engineRoot.quaternion.identity(); engineRoot.scale.setScalar(1);
   camera.position.set(2.7, 1.8, 3.7); camera.fov = 45; camera.lookAt(0, 0, 0); camera.updateProjectionMatrix();
   showAllEngineParts();
   updateStatus('3D ENGINE READY', 'Choose Enter VR Headset or View on Mobile.');
 }
 function closeExperience() {
   if (session) { session.end(); return; }
-  if (cameraStream) cameraStream.getTracks().forEach((track) => track.stop());
-  cameraStream = null; cameraFeed.srcObject = null; cameraFeed.hidden = true;
   document.body.classList.remove('camera-mode', 'mobile-panel-open'); hud.hidden = true;
   document.querySelector('.model-stage').appendChild(canvas);
   $('mobilePanelToggle').setAttribute('aria-expanded', 'false');
@@ -438,9 +545,16 @@ $('showAllParts').addEventListener('click', () => {
   showAllEngineParts();
 });
 $('enterButton').addEventListener('click', enterExperience);
-$('mobileViewButton').addEventListener('click', startCameraPassthrough);
+$('mobileViewButton').addEventListener('click', startARExperience);
 $('mobilePanelToggle').addEventListener('click', () => {
-  const isOpen = document.body.classList.toggle('mobile-panel-open');
+  let isOpen;
+  if (session) {
+    xrPanelHidden = !xrPanelHidden;
+    xrPanel.visible = !xrPanelHidden;
+    isOpen = !xrPanelHidden;
+  } else {
+    isOpen = document.body.classList.toggle('mobile-panel-open');
+  }
   $('mobilePanelToggle').setAttribute('aria-expanded', String(isOpen));
   $('mobilePanelToggle').setAttribute('aria-label', `${isOpen ? 'Hide' : 'Show'} engine parts panel`);
 });
@@ -463,29 +577,6 @@ function resizeRendererView() {
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
 }
-let rotatePointerId = null;
-let lastPointer = null;
-canvas.addEventListener('pointerdown', (event) => {
-  if (!document.body.classList.contains('camera-mode')) return;
-  rotatePointerId = event.pointerId;
-  lastPointer = { x: event.clientX, y: event.clientY };
-  canvas.setPointerCapture(event.pointerId);
-});
-canvas.addEventListener('pointermove', (event) => {
-  if (!document.body.classList.contains('camera-mode') || event.pointerId !== rotatePointerId || !lastPointer) return;
-  const dx = event.clientX - lastPointer.x;
-  const dy = event.clientY - lastPointer.y;
-  engineRoot.rotation.y += dx * 0.01;
-  engineRoot.rotation.x = THREE.MathUtils.clamp(engineRoot.rotation.x + dy * 0.008, -0.75, 0.75);
-  lastPointer = { x: event.clientX, y: event.clientY };
-});
-function stopEngineDrag(event) {
-  if (event.pointerId !== rotatePointerId) return;
-  rotatePointerId = null;
-  lastPointer = null;
-}
-canvas.addEventListener('pointerup', stopEngineDrag);
-canvas.addEventListener('pointercancel', stopEngineDrag);
 window.addEventListener('resize', resizeRendererView);
 engineLoadPromise = loadEngine();
 

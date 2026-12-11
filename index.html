@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=mobile-fullscreen-3d-20261211" />
+  <link rel="stylesheet" href="style.css?v=room-anchored-ar-20261211" />
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
 </head>
 <body>
@@ -26,10 +26,10 @@
           <p class="intro">Bring a running V6 engine into your space. Enter mixed reality, look around it, and watch the mechanism cycle continuously.</p>
           <div class="actions">
             <button id="enterButton" class="primary"><span class="vr-icon">◉</span><span>ENTER VR HEADSET</span><span class="arrow">↗</span></button>
-            <button id="mobileViewButton" class="mobile-view-button"><span aria-hidden="true">▣</span><span>VIEW ON MOBILE</span></button>
+            <button id="mobileViewButton" class="mobile-view-button" aria-label="Place the 3D engine in your room with passthrough"><span aria-hidden="true">▣</span><span>VIEW ON MOBILE</span></button>
             <button id="playButton" class="secondary"><span id="playIcon">Ⅱ</span><span id="playLabel">PAUSE ENGINE</span></button>
           </div>
-          <div class="hint"><span class="hint-dot"></span><span id="hintText">Enter VR on a headset, or choose View on Mobile for camera passthrough.</span></div>
+          <div class="hint"><span class="hint-dot"></span><span id="hintText">Choose View on Mobile to place the 3D engine in your room, or Enter VR Headset for immersive VR.</span></div>
         </div>
         <div class="model-stage">
           <div class="stage-grid"></div><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="engine-glow"></div>
@@ -77,9 +77,8 @@
       </div>
     </div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <video id="cameraFeed" class="camera-feed" autoplay muted playsinline hidden></video>
   </main>
-  <script type="module" src="app.js?v=mobile-fullscreen-3d-20261211"></script>
+  <script type="module" src="app.js?v=room-anchored-ar-20261211"></script>
 </body>
 </html>
 
