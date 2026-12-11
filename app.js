@@ -164,3 +164,7 @@ loadEngine();
 
 
 
+
+
+// Show feedback immediately while the browser waits for camera permission.
+$('enterButton').addEventListener('click', () => updateStatus('STARTING MIXED REALITY', 'Allow camera access in the browser prompt.'), { capture: true });
