@@ -192,3 +192,47 @@ for (const [label, pattern] of Object.entries(partSets)) {
 }
 const showParts = document.createElement('button'); showParts.type='button'; showParts.textContent='Show all parts'; Object.assign(showParts.style,{minHeight:'39px',border:'1px solid rgba(109,227,236,.4)',borderRadius:'8px',padding:'7px 10px',background:'rgba(109,227,236,.17)',color:'#b5f5f5',font:'600 10px monospace',cursor:'pointer'}); showParts.addEventListener('click',()=>partButtons.forEach((reset)=>reset())); partPanel.append(showParts); hud.append(partPanel);
 $('exitButton').textContent = 'BACK HOME ↩';
+
+
+// Replace broad filters with complete, non-overlapping groups for every rendered GLB part.
+const completePartSets = {
+  'Engine block': /V6_Engine_Block/i,
+  'Cylinder heads': /Cylinder_Head_V6_Engine/i,
+  'Cylinder / front covers': /Front_cover_V6_engine|Cover_2/i,
+  'Oil pan': /Oil_pan_V6/i,
+  'Intake manifold': /Intake_Manifold_V6_Engine/i,
+  'Air filters': /Air_Filter_V6_Engine/i,
+  'Exhaust manifolds': /Exhaust_Manifold/i,
+  'Turbochargers': /Turbo_V6/i,
+  'Hoses': /Hose_[12]/i,
+  'Crankshaft': /V6_Engine_CrankShaft/i,
+  'Crankshaft bushings': /CrankShaft_Bushing/i,
+  'Pulleys': /Belt_Wheel/i,
+  'Pistons & pins': /Piston_Head|Piston_Pin/i,
+  'Connecting rods': /Piston_arm/i,
+  'Camshafts': /Cam_Shaft_V6_Engine/i,
+  'Cam lobes / retainers': /Cam_S_retainer|ADDED_missing_cam_lobe/i,
+  'Camshaft bushings': /Cam_Shaft_Bushing/i,
+  'Rocker arms': /Rocker_arm_\d+/i,
+  'Rocker pins / wheels': /Rocker_Arm_pin|Rocker_arm_wheel/i,
+  'Valve springs': /Valve_Spring/i,
+  'Valves': /Valve_V6_engine/i,
+  'Bolts / fasteners': /91280A171_Medium-Strength_Class_8\.8_Steel_Hex_Head_Screw/i,
+};
+partPanel.replaceChildren(); partButtons.length = 0;
+const fullTitle = document.createElement('p'); fullTitle.textContent = 'ENGINE PARTS · 174 MESHES'; Object.assign(fullTitle.style,{margin:'2px 3px 4px',color:'#a7bbc4',fontSize:'9px',letterSpacing:'.12em'}); partPanel.append(fullTitle);
+const completeButtons = [];
+for (const [label, pattern] of Object.entries(completePartSets)) {
+  let visible = true; const button = document.createElement('button'); button.type='button'; button.setAttribute('aria-pressed','true');
+  const countMeshes = () => { let count=0; engineRoot.traverse((obj)=>{if(obj.isMesh && pattern.test(obj.name)) count++;}); return count; };
+  const setLabel = () => { const count=countMeshes(); button.textContent=(visible?'Hide ':'Show ')+label+' · '+count; button.disabled=count===0; };
+  Object.assign(button.style,{minHeight:'37px',border:'1px solid rgba(109,227,236,.3)',borderRadius:'8px',padding:'6px 9px',background:'rgba(255,255,255,.07)',color:'#8cebf0',textAlign:'left',font:'600 9px monospace',cursor:'pointer',touchAction:'manipulation'});
+  button.addEventListener('click',()=>{visible=!visible;togglePart(pattern,visible);button.setAttribute('aria-pressed',String(visible));setLabel();});
+  completeButtons.push(()=>{visible=true;togglePart(pattern,true);button.setAttribute('aria-pressed','true');setLabel();}); partPanel.append(button);
+}
+const showEverything = document.createElement('button'); showEverything.type='button'; showEverything.textContent='Show all parts'; Object.assign(showEverything.style,{minHeight:'37px',border:'1px solid rgba(109,227,236,.4)',borderRadius:'8px',padding:'6px 9px',background:'rgba(109,227,236,.17)',color:'#b5f5f5',font:'600 9px monospace',cursor:'pointer'}); showEverything.addEventListener('click',()=>completeButtons.forEach((reset)=>reset())); partPanel.append(showEverything);
+const countRefresh = setInterval(()=>{if(engineRoot?.children.length){partPanel.querySelectorAll('button[aria-pressed]').forEach((button)=>button.dispatchEvent(new Event('refresh-label')));clearInterval(countRefresh);}},250);
+
+
+// Populate accurate mesh counts once the GLB has finished loading.
+const finalCountRefresh = setInterval(()=>{if(engineRoot?.children.length){const entries=Object.entries(completePartSets);partPanel.querySelectorAll('button[aria-pressed]').forEach((button,index)=>{const [label,pattern]=entries[index];let count=0;engineRoot.traverse((obj)=>{if(obj.isMesh&&pattern.test(obj.name))count++;});button.textContent=(button.getAttribute('aria-pressed')==='true'?'Hide ':'Show ')+label+' · '+count;button.disabled=count===0;});clearInterval(finalCountRefresh);}},250);
