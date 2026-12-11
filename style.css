@@ -7,21 +7,21 @@
 /* Use the world-anchored Three.js panel during headset sessions; hide screen-locked DOM controls. */
 .in-xr .xr-title,.in-xr .xr-controls,.in-xr .parts-panel{display:none!important}
 
-/* Mobile camera mode keeps the 3D engine visible in a compact corner viewport. */
+/* Mobile camera mode renders the real 3D model over the live camera feed. */
 .actions{flex-direction:column;align-items:flex-start}
 .mobile-view-button{display:flex;align-items:center;gap:11px;border:1px solid rgba(109,227,236,.38)!important;background:rgba(109,227,236,.08);color:#c5f8fa}
 .mobile-view-button span:first-child{font-size:16px;color:var(--cyan)}
 .mobile-panel-toggle{display:none}
 .mobile-exit{display:none}
 .camera-mode .xr-hud{position:fixed;inset:0;padding:0;display:block;pointer-events:none}
-.camera-mode .hero{display:block;position:fixed;inset:0;z-index:3;min-height:0;overflow:visible;padding:0;background:transparent;pointer-events:none}
+.camera-mode .hero{display:none!important}
 .camera-mode .hero>.ambient,.camera-mode .hero>.topbar,.camera-mode .hero>.bottom{display:none}
 .camera-mode .hero>.content{display:block;width:0;height:0;min-height:0;margin:0;padding:0}
 .camera-mode .hero>.content>.copy{display:none}
 .camera-mode .model-stage{position:static;display:block;width:0;height:0;min-height:0;margin:0;overflow:visible}
 .camera-mode .model-stage>.stage-grid,.camera-mode .model-stage>.orbit,.camera-mode .model-stage>.engine-glow,.camera-mode .model-stage>.stage-label,.camera-mode .model-stage>.axis-label{display:none}
 .camera-mode .xr-title,.camera-mode .xr-controls{display:none!important}
-.camera-mode .engine-canvas{position:fixed;inset:auto 12px 14px auto;z-index:3;width:min(50vw,230px);height:min(38dvh,280px);border:1px solid rgba(109,227,236,.58);border-radius:14px;background:rgba(5,10,13,.38);box-shadow:0 12px 38px rgba(0,0,0,.48),0 0 24px rgba(109,227,236,.2);pointer-events:none}
+.camera-mode .engine-canvas{position:fixed;inset:0;z-index:3;display:block;width:100vw;height:100dvh;border:0;border-radius:0;background:transparent;box-shadow:none;pointer-events:auto;touch-action:none}
 .camera-mode .mobile-panel-toggle{position:fixed;z-index:8;top:calc(env(safe-area-inset-top,0px) + 12px);right:12px;width:48px;height:48px;display:flex;align-items:center;justify-content:center;gap:4px;border:1px solid rgba(255,255,255,.22);border-radius:15px;background:rgba(7,12,17,.82);backdrop-filter:blur(16px);pointer-events:auto;touch-action:manipulation;cursor:pointer}
 .mobile-panel-toggle span{width:5px;height:5px;border-radius:50%;background:#bffaff;box-shadow:0 0 8px rgba(109,227,236,.5)}
 .camera-mode .parts-panel{display:none;position:fixed;z-index:7;top:calc(env(safe-area-inset-top,0px) + 70px);left:12px;right:auto;bottom:auto;width:min(270px,72vw);max-height:min(58dvh,520px);padding:12px;pointer-events:auto}
@@ -29,5 +29,5 @@
 .camera-mode .mobile-exit{display:block;min-height:40px;margin-top:4px;border-color:rgba(255,139,82,.38);background:rgba(255,139,82,.14);color:#ffd0ba;text-align:center}
 .camera-mode .toast{z-index:9;left:12px;right:12px;bottom:16px;transform:translateY(20px);text-align:center}
 .camera-mode .toast.show{transform:translateY(0)}
-@media(max-width:520px){.actions{gap:9px;margin-top:24px}.mobile-view-button{min-height:49px;padding:0 13px}.camera-mode .engine-canvas{right:10px;bottom:10px;width:min(52vw,210px);height:min(36dvh,260px)}.camera-mode .mobile-panel-toggle{right:10px;width:44px;height:44px}.camera-mode .parts-panel{left:10px;right:auto;top:calc(env(safe-area-inset-top,0px) + 64px);bottom:auto;width:min(230px,72vw);max-height:min(56dvh,420px)}}
+@media(max-width:520px){.actions{gap:9px;margin-top:24px}.mobile-view-button{min-height:49px;padding:0 13px}.camera-mode .engine-canvas{inset:0;width:100vw;height:100dvh}.camera-mode .mobile-panel-toggle{right:10px;width:44px;height:44px}.camera-mode .parts-panel{left:10px;right:auto;top:calc(env(safe-area-inset-top,0px) + 64px);bottom:auto;width:min(230px,72vw);max-height:min(56dvh,420px)}}
 

@@ -7,7 +7,7 @@ const canvas = $('engineCanvas');
 const cameraFeed = $('cameraFeed');
 const hud = $('xrHud');
 const toast = $('toast');
-let renderer, scene, camera, session, cameraStream, mixer, actions = [], engineRoot, playing = true, timer;
+let renderer, scene, camera, session, cameraStream, mixer, actions = [], engineRoot, engineLoadPromise, playing = true, timer;
 const partMeshes = new Map();
 const xrPanelCanvas = document.createElement('canvas');
 xrPanelCanvas.width = 640;
@@ -312,14 +312,22 @@ async function loadEngine() {
     mixer.timeScale = playing ? 1 : 0;
     $('engineState').textContent = 'RUNNING';
     updateStatus('3D ENGINE READY', 'Choose Enter VR Headset or View on Mobile.');
+    return true;
   } catch (error) {
     console.error('Could not load assets/v6-engine.glb', error);
     $('engineState').textContent = 'LOAD ERROR';
     updateStatus('ENGINE FAILED TO LOAD', 'Run the site from its launcher or an HTTPS host, then reload.');
     message('The 3D engine could not load. Check that assets/v6-engine.glb is present.');
+    return false;
   }
 }
 async function startCameraPassthrough() {
+  updateStatus('PREPARING MOBILE 3D VIEW', 'Loading the engine model before opening the camera.');
+  if (engineLoadPromise && !(await engineLoadPromise)) {
+    updateStatus('ENGINE MODEL UNAVAILABLE', 'Reload the page and check the internet connection, then try again.');
+    message('The engine model did not load, so the camera view was not started.');
+    return;
+  }
   if (!navigator.mediaDevices?.getUserMedia) {
     updateStatus('CAMERA UNAVAILABLE', 'Open this site over HTTPS in a browser with camera access.');
     message('Camera access needs localhost or HTTPS in a browser with a camera.'); return;
@@ -333,17 +341,19 @@ async function startCameraPassthrough() {
     await cameraFeed.play();
     cameraFeed.hidden = false;
     document.body.classList.add('camera-mode');
+    document.body.appendChild(canvas);
     document.body.classList.remove('mobile-panel-open');
     $('mobilePanelToggle').setAttribute('aria-expanded', 'false');
     $('mobilePanelToggle').setAttribute('aria-label', 'Show engine parts panel');
     camera.position.set(0, 0, 0);
     camera.rotation.set(0, 0, 0);
-    camera.fov = 50; camera.updateProjectionMatrix();
-    engineRoot.position.set(0, 0, -2.5);
+    camera.fov = 48; camera.updateProjectionMatrix();
+    engineRoot.scale.setScalar(1.25);
+    engineRoot.position.set(0, 0, -2.1);
     engineRoot.rotation.set(0, 0, 0);
     resizeRendererView();
     hud.hidden = false;
-    updateStatus('MOBILE CAMERA ACTIVE', 'The engine stays visible in the corner. Tap the three-dot button to open or close the parts panel.');
+    updateStatus('MOBILE 3D VIEW ACTIVE', 'The engine is in the camera view. Drag on it to rotate; use the three-dot button for part controls.');
   } catch (error) {
     console.error(error);
     if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
@@ -406,9 +416,12 @@ function closeExperience() {
   if (cameraStream) cameraStream.getTracks().forEach((track) => track.stop());
   cameraStream = null; cameraFeed.srcObject = null; cameraFeed.hidden = true;
   document.body.classList.remove('camera-mode', 'mobile-panel-open'); hud.hidden = true;
+  document.querySelector('.model-stage').appendChild(canvas);
   $('mobilePanelToggle').setAttribute('aria-expanded', 'false');
   $('mobilePanelToggle').setAttribute('aria-label', 'Show engine parts panel');
   engineRoot.position.set(0, 0, 0);
+  engineRoot.scale.setScalar(1);
+  engineRoot.rotation.set(0, 0, 0);
   camera.position.set(2.7, 1.8, 3.7); camera.fov = 45; camera.lookAt(0, 0, 0); camera.updateProjectionMatrix();
   showAllEngineParts();
   updateStatus('3D ENGINE READY', 'Choose Enter VR Headset or View on Mobile.');
@@ -450,8 +463,31 @@ function resizeRendererView() {
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
 }
+let rotatePointerId = null;
+let lastPointer = null;
+canvas.addEventListener('pointerdown', (event) => {
+  if (!document.body.classList.contains('camera-mode')) return;
+  rotatePointerId = event.pointerId;
+  lastPointer = { x: event.clientX, y: event.clientY };
+  canvas.setPointerCapture(event.pointerId);
+});
+canvas.addEventListener('pointermove', (event) => {
+  if (!document.body.classList.contains('camera-mode') || event.pointerId !== rotatePointerId || !lastPointer) return;
+  const dx = event.clientX - lastPointer.x;
+  const dy = event.clientY - lastPointer.y;
+  engineRoot.rotation.y += dx * 0.01;
+  engineRoot.rotation.x = THREE.MathUtils.clamp(engineRoot.rotation.x + dy * 0.008, -0.75, 0.75);
+  lastPointer = { x: event.clientX, y: event.clientY };
+});
+function stopEngineDrag(event) {
+  if (event.pointerId !== rotatePointerId) return;
+  rotatePointerId = null;
+  lastPointer = null;
+}
+canvas.addEventListener('pointerup', stopEngineDrag);
+canvas.addEventListener('pointercancel', stopEngineDrag);
 window.addEventListener('resize', resizeRendererView);
-loadEngine();
+engineLoadPromise = loadEngine();
 
 
 
