@@ -46,9 +46,9 @@ const partPatterns = {
   valves: /Valve_V6_engine/i,
   fasteners: /91280A171_Medium-Strength_Class_8\.8_Steel_Hex_Head_Screw/i,
 };
-const clock = new THREE.Clock();
 
-function drawXRPanel() {
+
+const clock=new THREE.Clock();const combustionMaterials=[];const combustionCameraWorld=new THREE.Vector3();function applyCombustionVolumes(model){model.traverse(object=>{if(!object.isMesh||!/^FX_Flame_/.test(object.name))return;object.geometry.computeBoundingBox();const bounds=object.geometry.boundingBox;const material=new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uCameraLocal:{value:new THREE.Vector3()},uMin:{value:bounds.min.clone()},uMax:{value:bounds.max.clone()}},vertexShader:'varying vec3 vLocalPosition;void main(){vLocalPosition=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:['precision highp float;','uniform float uTime;uniform vec3 uCameraLocal;uniform vec3 uMin;uniform vec3 uMax;varying vec3 vLocalPosition;','float h(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}','float n(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}','void main(){vec3 ray=normalize(vLocalPosition-uCameraLocal),inv=1.0/ray;vec3 a=(uMin-uCameraLocal)*inv,b=(uMax-uCameraLocal)*inv,lo=min(a,b),hi=max(a,b);float start=max(max(max(lo.x,lo.y),lo.z),0.0),end=min(min(hi.x,hi.y),hi.z);if(end<=start)discard;float alpha=0.0;vec3 rgb=vec3(0.0);float ds=(end-start)/24.0;for(int i=0;i<24;i++){float t=start+(float(i)+0.5)*ds;vec3 q=(uCameraLocal+ray*t-uMin)/max(uMax-uMin,vec3(0.0001));float r=length((q.xy-0.5)*2.0),turb=n(vec3(q.xy*5.5,q.z*8.0-uTime*1.7));float edge=mix(0.43,0.13,clamp(q.z,0.0,1.0))+(turb-0.5)*0.18;float flame=(1.0-smoothstep(edge*0.58,edge,r))*smoothstep(0.025,0.18,q.z)*(1.0-smoothstep(0.82,1.0,q.z))*(0.55+turb*0.65)*(0.72+0.28*sin(uTime*9.0+q.z*17.0+turb*5.0));float smoke=smoothstep(0.42,0.66,q.z)*(1.0-smoothstep(0.82,1.0,q.z))*(1.0-smoothstep(0.16,0.44,r))*(0.16+turb*0.20);float sa=1.0-exp(-(flame*2.25+smoke*1.3)*ds*2.2),core=1.0-smoothstep(0.03,0.60,r+(1.0-turb)*0.10);vec3 fire=mix(vec3(1.25,0.025,0.001),vec3(3.5,1.45,0.28),core),col=mix(fire,vec3(0.42,0.38,0.32),clamp(smoke*2.2,0.0,0.65));rgb+=(1.0-alpha)*col*sa;alpha+=(1.0-alpha)*sa;if(alpha>0.985)break;}if(alpha<0.008)discard;gl_FragColor=vec4(rgb/max(alpha,0.001),alpha);}'].join(String.fromCharCode(10)),transparent:true,depthWrite:false,side:THREE.BackSide});material.onBeforeRender=(_r,_s,camera)=>{camera.getWorldPosition(combustionCameraWorld);object.worldToLocal(combustionCameraWorld);material.uniforms.uCameraLocal.value.copy(combustionCameraWorld);};if(Array.isArray(object.material))object.material.forEach(m=>m.dispose());else object.material.dispose();object.material=material;combustionMaterials.push(material);});}function drawXRPanel() {
   const ctx = xrPanelContext;
   const width = xrPanelCanvas.width;
   const height = xrPanelCanvas.height;
@@ -290,7 +290,7 @@ function createRenderer() {
   setupXRPanel();
   renderer.setAnimationLoop((_, frame) => {
     const delta = Math.min(clock.getDelta(), 0.05);
-    if (mixer) mixer.update(delta);
+    if (mixer) mixer.update(delta); combustionMaterials.forEach(m=>{m.uniforms.uTime.value+=delta;});
     updateARPlacement(frame);
     updateEngineGrab();
     xrPanel.visible = Boolean(session) && !xrPanelHidden;
@@ -307,7 +307,7 @@ async function loadEngine() {
     loader.setDRACOLoader(draco);
     loader.dracoLoader = draco;
     const gltf = await loader.loadAsync(new URL('assets/v6-engine-smoke-ignition-clean-r4.glb?v=v6-smoke-clean-r4-20261216', import.meta.url).href);
-    const model = gltf.scene;
+    const model = gltf.scene; applyCombustionVolumes(model);
     collectPartMeshes(model);
     model.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(model);
