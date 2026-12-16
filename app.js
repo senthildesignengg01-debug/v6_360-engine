@@ -306,7 +306,7 @@ async function loadEngine() {
     draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
     loader.setDRACOLoader(draco);
     loader.dracoLoader = draco;
-    const gltf = await loader.loadAsync(new URL('assets/v6-engine.glb?v=v6-realistic-r2-20261216-1115', import.meta.url).href);
+    const gltf = await loader.loadAsync(new URL('assets/v6-engine-smoke-ignition-20261216.glb?v=v6-smoke-r3-20261216', import.meta.url).href);
     const model = gltf.scene;
     collectPartMeshes(model);
     model.updateMatrixWorld(true);
