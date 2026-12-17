@@ -258,7 +258,7 @@ function showAllEngineParts() {
   for (const id of Object.keys(partPatterns)) setPartVisible(id, true);
   drawXRPanel();
 }
-function createRenderer() {
+
   if (renderer) return;
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   const stageBounds=canvas.getBoundingClientRect();const stageWidth=Math.max(1,Math.round(stageBounds.width));const stageHeight=Math.max(1,Math.round(stageBounds.height));renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -319,7 +319,7 @@ async function loadEngine() {
     engineHalfHeight = Math.max(0.1, size.y * scale * 0.5);
     model.scale.setScalar(scale);
     model.position.sub(center.multiplyScalar(scale));
-    engineRoot.add(model); engineRoot.position.set(0.7, -0.7, 0); engineRoot.rotation.y = 0.45;
+    engineRoot.add(model); engineRoot.position.set(0, 0, 0); engineRoot.rotation.y = 0.45; centerHomepagePreview();
     mixer = new THREE.AnimationMixer(model);
     actions = gltf.animations.map((clip) => mixer.clipAction(clip));
     actions.forEach((action) => action.play());
@@ -516,7 +516,7 @@ function finishXR() {
   engineRoot.visible = true;
   engineRoot.position.set(0.7, -0.7, 0);
   engineRoot.quaternion.identity(); engineRoot.scale.setScalar(1);
-  camera.position.set(1.9, 1.15, 2.65); camera.fov = 45; camera.lookAt(0, -0.1, 0); camera.updateProjectionMatrix();
+  camera.position.set(1.9, 1.15, 2.65); camera.fov = 45; camera.lookAt(0, -0.1, 0); camera.updateProjectionMatrix(); centerHomepagePreview();
   showAllEngineParts();
   updateStatus('3D ENGINE READY', 'Choose Enter VR Headset or View on Mobile.');
 }
@@ -529,7 +529,7 @@ function closeExperience() {
   engineRoot.position.set(0.7, -0.7, 0);
   engineRoot.scale.setScalar(1);
   engineRoot.rotation.set(0, 0.45, 0);
-  camera.position.set(1.9, 1.15, 2.65); camera.fov = 45; camera.lookAt(0, -0.1, 0); camera.updateProjectionMatrix();
+  camera.position.set(1.9, 1.15, 2.65); camera.fov = 45; camera.lookAt(0, -0.1, 0); camera.updateProjectionMatrix(); centerHomepagePreview();
   showAllEngineParts();
   updateStatus('3D ENGINE READY', 'Choose Enter VR Headset or View on Mobile.');
   resizeRendererView();
@@ -575,7 +575,7 @@ function resizeRendererView() {
   const height = Math.max(1, Math.round(mobileMode ? window.innerHeight : rect.height));
   renderer.setSize(width, height, !mobileMode);
   camera.aspect = width / height;
-  camera.updateProjectionMatrix();
+  camera.updateProjectionMatrix(); centerHomepagePreview();
 }
 window.addEventListener('resize', resizeRendererView);
 engineLoadPromise = loadEngine();
