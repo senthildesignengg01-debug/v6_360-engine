@@ -272,7 +272,7 @@ function createRenderer() {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(42, stageWidth / stageHeight, 0.01, 100);
   camera.position.set(1.9, 1.15, 2.65);
-  camera.lookAt(0.25, -0.1, 0);
+  camera.lookAt(0, 0, 0);
   scene.add(camera);
   scene.add(new THREE.HemisphereLight(0xd9f4ff, 0x26303b, 2.0));
   const key = new THREE.DirectionalLight(0xffe0c0, 3.0); key.position.set(3, 5, 4); scene.add(key);
@@ -314,7 +314,7 @@ async function loadEngine() {
     const size = bounds.getSize(new THREE.Vector3());
     const center = bounds.getCenter(new THREE.Vector3());
     const maxDimension = Math.max(size.x, size.y, size.z) || 1;
-    const scale = 1.55 / maxDimension;
+    const scale = 1.7 / maxDimension;
     engineScale = scale;
     engineHalfHeight = Math.max(0.1, size.y * scale * 0.5);
     model.scale.setScalar(scale);
@@ -516,7 +516,7 @@ function finishXR() {
   engineRoot.visible = true;
   engineRoot.position.set(0, 0, 0);
   engineRoot.quaternion.identity(); engineRoot.scale.setScalar(1);
-  camera.position.set(1.9, 1.15, 2.65); camera.fov = 45; camera.lookAt(0.25, -0.1, 0); camera.updateProjectionMatrix();
+  camera.position.set(1.9, 1.15, 2.65); camera.fov = 45; camera.lookAt(0, 0, 0); camera.updateProjectionMatrix();
   showAllEngineParts();
   updateStatus('3D ENGINE READY', 'Choose Enter VR Headset or View on Mobile.');
 }
@@ -529,7 +529,7 @@ function closeExperience() {
   engineRoot.position.set(0, 0, 0);
   engineRoot.scale.setScalar(1);
   engineRoot.rotation.set(0, 0, 0);
-  camera.position.set(1.9, 1.15, 2.65); camera.fov = 45; camera.lookAt(0.25, -0.1, 0); camera.updateProjectionMatrix();
+  camera.position.set(1.9, 1.15, 2.65); camera.fov = 45; camera.lookAt(0, 0, 0); camera.updateProjectionMatrix();
   showAllEngineParts();
   updateStatus('3D ENGINE READY', 'Choose Enter VR Headset or View on Mobile.');
   resizeRendererView();
