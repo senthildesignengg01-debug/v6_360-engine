@@ -154,7 +154,7 @@ function placeExperienceAtInitialView(xrSession) {
       // Set the engine once in front of the initial headset pose, then leave it in local-floor space.
       engineRoot.position.copy(viewerPosition).addScaledVector(forward, 1.45);
       engineRoot.position.y = Math.max(0.72, viewerPosition.y - 0.55);
-      engineRoot.rotation.set(0, 0, 0);
+      engineRoot.rotation.set(0, 0.45, 0);
 
       // Put the controls beside the engine and face them toward the initial viewer position.
       xrPanel.position.copy(viewerPosition).addScaledVector(forward, 2.55).addScaledVector(right, -0.72);
@@ -294,7 +294,7 @@ function createRenderer() {
     updateARPlacement(frame);
     updateEngineGrab();
     xrPanel.visible = Boolean(session) && !xrPanelHidden;
-    if (!session && !document.body.classList.contains('camera-mode')) engineRoot.rotation.y += delta * 0.12;
+    // Keep the homepage preview fixed while the internal engine animation runs.
     renderer.render(scene, camera);
   });
 }
@@ -319,7 +319,7 @@ async function loadEngine() {
     engineHalfHeight = Math.max(0.1, size.y * scale * 0.5);
     model.scale.setScalar(scale);
     model.position.sub(center.multiplyScalar(scale));
-    engineRoot.add(model);
+    engineRoot.add(model); engineRoot.rotation.y = 0.45;
     mixer = new THREE.AnimationMixer(model);
     actions = gltf.animations.map((clip) => mixer.clipAction(clip));
     actions.forEach((action) => action.play());
@@ -528,7 +528,7 @@ function closeExperience() {
   $('mobilePanelToggle').setAttribute('aria-label', 'Show engine parts panel');
   engineRoot.position.set(0, 0, 0);
   engineRoot.scale.setScalar(1);
-  engineRoot.rotation.set(0, 0, 0);
+  engineRoot.rotation.set(0, 0.45, 0);
   camera.position.set(1.9, 1.15, 2.65); camera.fov = 45; camera.lookAt(-0.65, 0.55, 0); camera.updateProjectionMatrix();
   showAllEngineParts();
   updateStatus('3D ENGINE READY', 'Choose Enter VR Headset or View on Mobile.');
