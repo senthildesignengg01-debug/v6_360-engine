@@ -319,7 +319,7 @@ async function loadEngine() {
     engineHalfHeight = Math.max(0.1, size.y * scale * 0.5);
     model.scale.setScalar(scale);
     model.position.sub(center.multiplyScalar(scale));
-    engineRoot.add(model); engineRoot.rotation.y = 0.45;
+    engineRoot.add(model); engineRoot.position.set(-0.5, 0.65, 0); engineRoot.rotation.y = 0.45;
     mixer = new THREE.AnimationMixer(model);
     actions = gltf.animations.map((clip) => mixer.clipAction(clip));
     actions.forEach((action) => action.play());
@@ -514,7 +514,7 @@ function finishXR() {
   engineRoot.userData.twoHandGrabOffset = null;
   session = null;
   engineRoot.visible = true;
-  engineRoot.position.set(0, 0, 0);
+  engineRoot.position.set(-0.5, 0.65, 0);
   engineRoot.quaternion.identity(); engineRoot.scale.setScalar(1);
   camera.position.set(1.9, 1.15, 2.65); camera.fov = 45; camera.lookAt(0, -0.1, 0); camera.updateProjectionMatrix();
   showAllEngineParts();
@@ -526,7 +526,7 @@ function closeExperience() {
   document.querySelector('.model-stage').appendChild(canvas);
   $('mobilePanelToggle').setAttribute('aria-expanded', 'false');
   $('mobilePanelToggle').setAttribute('aria-label', 'Show engine parts panel');
-  engineRoot.position.set(0, 0, 0);
+  engineRoot.position.set(-0.5, 0.65, 0);
   engineRoot.scale.setScalar(1);
   engineRoot.rotation.set(0, 0.45, 0);
   camera.position.set(1.9, 1.15, 2.65); camera.fov = 45; camera.lookAt(0, -0.1, 0); camera.updateProjectionMatrix();
