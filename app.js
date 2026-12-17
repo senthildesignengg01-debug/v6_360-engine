@@ -261,8 +261,8 @@ function showAllEngineParts() {
 function createRenderer() {
   if (renderer) return;
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  const stageBounds=canvas.getBoundingClientRect();const stageWidth=Math.max(1,Math.round(stageBounds.width));const stageHeight=Math.max(1,Math.round(stageBounds.height));renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(stageWidth,stageHeight);
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -270,9 +270,9 @@ function createRenderer() {
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType('local-floor');
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.01, 100);
-  camera.position.set(2.7, 1.8, 3.7);
-  camera.lookAt(0, 0, 0);
+  camera = new THREE.PerspectiveCamera(42, stageWidth / stageHeight, 0.01, 100);
+  camera.position.set(1.9, 1.15, 2.65);
+  camera.lookAt(0.65, -0.35, 0);
   scene.add(camera);
   scene.add(new THREE.HemisphereLight(0xd9f4ff, 0x26303b, 2.0));
   const key = new THREE.DirectionalLight(0xffe0c0, 3.0); key.position.set(3, 5, 4); scene.add(key);
@@ -314,7 +314,7 @@ async function loadEngine() {
     const size = bounds.getSize(new THREE.Vector3());
     const center = bounds.getCenter(new THREE.Vector3());
     const maxDimension = Math.max(size.x, size.y, size.z) || 1;
-    const scale = 1.05 / maxDimension;
+    const scale = 1.35 / maxDimension;
     engineScale = scale;
     engineHalfHeight = Math.max(0.1, size.y * scale * 0.5);
     model.scale.setScalar(scale);
@@ -516,7 +516,7 @@ function finishXR() {
   engineRoot.visible = true;
   engineRoot.position.set(0, 0, 0);
   engineRoot.quaternion.identity(); engineRoot.scale.setScalar(1);
-  camera.position.set(2.7, 1.8, 3.7); camera.fov = 45; camera.lookAt(0, 0, 0); camera.updateProjectionMatrix();
+  camera.position.set(1.9, 1.15, 2.65); camera.fov = 45; camera.lookAt(0.65, -0.35, 0); camera.updateProjectionMatrix();
   showAllEngineParts();
   updateStatus('3D ENGINE READY', 'Choose Enter VR Headset or View on Mobile.');
 }
@@ -529,7 +529,7 @@ function closeExperience() {
   engineRoot.position.set(0, 0, 0);
   engineRoot.scale.setScalar(1);
   engineRoot.rotation.set(0, 0, 0);
-  camera.position.set(2.7, 1.8, 3.7); camera.fov = 45; camera.lookAt(0, 0, 0); camera.updateProjectionMatrix();
+  camera.position.set(1.9, 1.15, 2.65); camera.fov = 45; camera.lookAt(0.65, -0.35, 0); camera.updateProjectionMatrix();
   showAllEngineParts();
   updateStatus('3D ENGINE READY', 'Choose Enter VR Headset or View on Mobile.');
   resizeRendererView();
@@ -570,9 +570,9 @@ function resizeRendererView() {
     canvas.style.removeProperty('width');
     canvas.style.removeProperty('height');
   }
-  const rect = mobileMode ? canvas.getBoundingClientRect() : null;
-  const width = Math.max(1, Math.round(mobileMode ? rect.width : window.innerWidth));
-  const height = Math.max(1, Math.round(mobileMode ? rect.height : window.innerHeight));
+  const rect = canvas.getBoundingClientRect();
+  const width = Math.max(1, Math.round(mobileMode ? window.innerWidth : rect.width));
+  const height = Math.max(1, Math.round(mobileMode ? window.innerHeight : rect.height));
   renderer.setSize(width, height, !mobileMode);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
