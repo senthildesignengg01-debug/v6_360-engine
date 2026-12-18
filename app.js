@@ -470,15 +470,31 @@ async function startARExperience() {
   }
 }
 async function enterExperience() {
-  updateStatus('CHECKING VR HEADSET', 'Starting the immersive VR engine. Use View on Mobile to place it in passthrough.');
-  if (!navigator.xr || !(await navigator.xr.isSessionSupported('immersive-vr'))) {
-    updateStatus('VR HEADSET NOT AVAILABLE', 'Use View on Mobile on a browser with room-tracked AR support.');
-    message('This browser does not support immersive VR.');
+  updateStatus('CHECKING HEADSET MODE', 'Checking whether this headset can show the engine over your room.');
+  if (!navigator.xr) {
+    updateStatus('WEBXR NOT AVAILABLE', 'Open this page in Meta Quest Browser to use room passthrough.');
+    message('This browser does not provide WebXR.');
     return;
   }
+  let supportsPassthrough = false;
+  let supportsVR = false;
   try {
-    session = await navigator.xr.requestSession('immersive-vr', {
-      optionalFeatures: ['local-floor', 'bounded-floor', 'dom-overlay'],
+    supportsPassthrough = await navigator.xr.isSessionSupported('immersive-ar');
+    supportsVR = await navigator.xr.isSessionSupported('immersive-vr');
+  } catch (error) {
+    console.warn('Could not detect headset session modes.', error);
+  }
+  if (!supportsPassthrough && !supportsVR) {
+    updateStatus('HEADSET MODE NOT AVAILABLE', 'Use Meta Quest Browser with WebXR support, then try again.');
+    message('This browser does not support a compatible immersive session.');
+    return;
+  }
+  // immersive-vr is an opaque virtual scene; immersive-ar lets the headset show passthrough.
+  const sessionMode = supportsPassthrough ? 'immersive-ar' : 'immersive-vr';
+  try {
+    session = await navigator.xr.requestSession(sessionMode, {
+      requiredFeatures: supportsPassthrough ? ['local-floor'] : [],
+      optionalFeatures: supportsPassthrough ? ['bounded-floor', 'dom-overlay'] : ['local-floor', 'bounded-floor', 'dom-overlay'],
       domOverlay: { root: hud }
     });
     arPlacementActive = false;
@@ -492,12 +508,17 @@ async function enterExperience() {
     hud.hidden = false;
     xrPanel.visible = true;
     drawXRPanel();
-    updateStatus('VR SESSION ACTIVE', 'Use controller triggers for parts; the engine stays anchored in front of you.');
+    updateStatus(
+      supportsPassthrough ? 'ROOM PASSTHROUGH ACTIVE' : 'VR SESSION ACTIVE',
+      supportsPassthrough
+        ? 'The engine is anchored in your room. Use controller triggers for parts.'
+        : 'This headset only offers opaque VR, so its room view cannot be shown. Use controller triggers for parts.'
+    );
     session.addEventListener('end', finishXR, { once: true });
   } catch (error) {
     console.error(error);
-    updateStatus('VR SESSION FAILED', 'Check the headset browser and try Enter VR Headset again.');
-    message('Could not start the VR session.');
+    updateStatus('HEADSET SESSION FAILED', 'Check headset browser permissions and try again.');
+    message('Could not start the headset session.');
   }
 }
 function finishXR() {
