@@ -23,6 +23,8 @@ xrPanel.matrixAutoUpdate = false;
 const xrRaycaster = new THREE.Raycaster();
 const xrControllers = [];
 let engineScale = 1;
+let engineAssembly = null, explodedComponents = [], engineFxObjects = [], engineExploded = false, assemblyAnimating = false, assemblyElapsed = 0;
+let partNameSprite = null, partNameCanvas = null, partNameContext = null, partNameTexture = null, currentPartName = '', partNameFrame = 0;
 const partPatterns = {
   block: /V6_Engine_Block/i,
   heads: /Cylinder_Head_V6_Engine/i,
@@ -64,8 +66,8 @@ const clock=new THREE.Clock();const combustionMaterials=[];const combustionCamer
   ctx.fillStyle = '#6de3ec'; ctx.font = '700 28px Arial';
   ctx.fillText('V6 ENGINE · CONTROLS', 34, 58);
   ctx.fillStyle = '#a7bbc4'; ctx.font = '20px Arial';
-  ctx.fillText(arPlacementActive && !arPlaced ? 'Aim at your work area, then press trigger' : 'Engine stays fixed in your room as you walk around', 34, 88);
-  ctx.fillText(arPlacementActive && !arPlaced ? 'Point at floor or desk to place the 3D model' : 'Use a trigger to hide or show parts', 34, 114);
+  ctx.fillText(arPlacementActive && !arPlaced ? 'Aim at your work area, then press trigger' : engineExploded ? 'EXPLODED VIEW · PRESS TRIGGER TO ASSEMBLE' : assemblyAnimating ? 'ALIGNING COMPONENTS · PLEASE WAIT' : 'ENGINE RUNNING · POINT AT A PART FOR ITS NAME', 34, 88, width - 68);
+  ctx.fillText(arPlacementActive && !arPlaced ? 'Point at floor or desk to place the 3D model' : currentPartName ? `PART NAME · ${currentPartName}` : 'Panel trigger toggles part groups', 34, 114, width - 68);
   Object.entries(partPatterns).forEach(([id], index) => {
     const button = document.querySelector(`[data-part="${id}"]`);
     const y = 138 + index * 43;
@@ -135,6 +137,8 @@ function setupXRPanel() {
         const hit = xrRaycaster.intersectObject(xrPanel, false)[0];
         const engineHit = xrRaycaster.intersectObject(engineRoot, true)[0];
         if (hit?.uv && (!engineHit || hit.distance < engineHit.distance)) activateXRPanelAt(hit.uv);
+        else if (engineExploded) beginEngineAssembly();
+        else if (engineHit) { currentPartName = readablePartName(engineHit.object.name); drawXRPanel(); }
       }, 100);
     });
     const beam = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -4)]), new THREE.LineBasicMaterial({ color: 0x6de3ec, transparent: true, opacity: 0.72 }));
@@ -213,6 +217,119 @@ function updateEngineGrab() {
 const _controllerPoint = new THREE.Vector3();
 
 
+function readablePartName(name) {
+  return String(name || 'Engine part').replace(/\.\d{3,}$/, '').replace(/__/g, ' · ').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function prepareExplodedComponents(model) {
+  if (explodedComponents.length) return;
+  engineAssembly = model.getObjectByName('ENGINE_ROOT') || model;
+  engineAssembly.updateMatrixWorld(true);
+  engineFxObjects = [];
+  model.traverse((object) => { if (object.isMesh && /^FX_/.test(object.name)) engineFxObjects.push(object); });
+  const records = [];
+  const overallBounds = new THREE.Box3();
+  for (const object of [...engineAssembly.children]) {
+    if (/^FX_/.test(object.name)) continue;
+    const bounds = new THREE.Box3().setFromObject(object);
+    if (bounds.isEmpty()) continue;
+    records.push({ object, bounds, name: object.name || 'Engine component' });
+    overallBounds.union(bounds);
+  }
+  if (!records.length || overallBounds.isEmpty()) return;
+  const overallCenterLocal = engineAssembly.worldToLocal(overallBounds.getCenter(new THREE.Vector3()));
+  const overallSize = overallBounds.getSize(new THREE.Vector3());
+  const baseOffset = Math.max(overallSize.x, overallSize.y, overallSize.z) / Math.max(engineScale, 0.001) * 0.2;
+  records.forEach((record, index) => {
+    const direction = engineAssembly.worldToLocal(record.bounds.getCenter(new THREE.Vector3())).sub(overallCenterLocal);
+    if (direction.lengthSq() < 0.0001) {
+      const angle = index * 2.399963229728653;
+      direction.set(Math.cos(angle), 0.28 + (index % 3) * 0.12, Math.sin(angle));
+    } else {
+      direction.x += Math.sin(index * 1.73) * 0.12;
+      direction.y += (index % 3 - 1) * 0.1;
+      direction.z += Math.cos(index * 1.19) * 0.12;
+    }
+    direction.normalize();
+    const isEngineBlock = /V6_Engine_Block|Engine_Block|Cylinder_Block/i.test(record.name);
+    const distance = isEngineBlock ? baseOffset * 0.025 : baseOffset * (0.82 + (index % 4) * 0.08);
+    const wrapper = new THREE.Group();
+    wrapper.name = 'EXPLODED_' + record.name;
+    wrapper.userData.componentName = readablePartName(record.name);
+    wrapper.userData.isExplodedComponent = true;
+    engineAssembly.add(wrapper);
+    engineAssembly.remove(record.object);
+    wrapper.add(record.object);
+    wrapper.userData.homePosition = wrapper.position.clone();
+    wrapper.userData.explodedPosition = direction.multiplyScalar(distance);
+    wrapper.userData.assemblyDelay = /Engine_Block|Oil_pan|Cylinder_Head|Front_cover/i.test(record.name) ? 0
+      : /Crankshaft|Piston|Rod_/i.test(record.name) ? 0.12
+      : /Camshaft|Valve|Rocker|Spring/i.test(record.name) ? 0.28
+      : /Screw|Bolt|Washer/i.test(record.name) ? 0.42 : 0.2;
+    explodedComponents.push(wrapper);
+  });
+  engineAssembly.updateMatrixWorld(true);
+}
+function setupPartNameLabel() {
+  if (partNameSprite) return;
+  partNameCanvas = document.createElement('canvas');
+  partNameCanvas.width = 512; partNameCanvas.height = 112;
+  partNameContext = partNameCanvas.getContext('2d');
+  partNameTexture = new THREE.CanvasTexture(partNameCanvas);
+  partNameTexture.colorSpace = THREE.SRGBColorSpace;
+  partNameSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: partNameTexture, transparent: true, depthTest: false, depthWrite: false }));
+  partNameSprite.scale.set(0.62, 0.14, 1); partNameSprite.renderOrder = 10; partNameSprite.visible = false;
+  scene.add(partNameSprite);
+}
+function updatePartNameLabel() {
+  if (!session || !partNameSprite || (++partNameFrame % 3)) return;
+  const controller = xrControllers.find((item) => item.userData.inputSource?.gamepad);
+  if (!controller) { partNameSprite.visible = false; return; }
+  xrRaycaster.setFromXRController(controller);
+  const panelHit = xrRaycaster.intersectObject(xrPanel, false)[0];
+  const partHit = xrRaycaster.intersectObject(engineRoot, true).find((hit) => hit.object.isMesh && !/^FX_/.test(hit.object.name));
+  if (!partHit || (panelHit && panelHit.distance < partHit.distance)) { partNameSprite.visible = false; return; }
+  const name = readablePartName(partHit.object.name);
+  if (name !== currentPartName) {
+    currentPartName = name;
+    partNameContext.clearRect(0, 0, partNameCanvas.width, partNameCanvas.height);
+    partNameContext.fillStyle = 'rgba(5,12,17,.94)'; partNameContext.strokeStyle = 'rgba(109,227,236,.9)'; partNameContext.lineWidth = 4;
+    partNameContext.beginPath(); partNameContext.roundRect(3, 3, 506, 106, 24); partNameContext.fill(); partNameContext.stroke();
+    partNameContext.fillStyle = '#eafcff'; partNameContext.font = '700 30px Arial'; partNameContext.textAlign = 'center'; partNameContext.textBaseline = 'middle';
+    partNameContext.fillText(name, 256, 57, 466);
+    partNameTexture.needsUpdate = true; drawXRPanel();
+  }
+  partNameSprite.position.copy(partHit.point).add(new THREE.Vector3(0, 0.1, 0)); partNameSprite.visible = true;
+}
+function setExplodedView(exploded) {
+  engineExploded = exploded; assemblyAnimating = false; assemblyElapsed = 0;
+  if (exploded) playing = false;
+  explodedComponents.forEach((component) => component.position.copy(exploded ? component.userData.explodedPosition : component.userData.homePosition));
+  engineFxObjects.forEach((object) => { object.visible = !exploded; });
+  if (mixer) mixer.timeScale = playing && !exploded ? 1 : 0;
+  $('playLabel').textContent = playing ? 'PAUSE ENGINE' : 'PLAY ENGINE'; $('playIcon').textContent = playing ? 'Ⅱ' : '▶'; $('xrPlay').textContent = playing ? 'Ⅱ' : '▶';
+  $('engineState').textContent = exploded ? 'EXPLODED' : (playing ? 'RUNNING' : 'PAUSED');
+  if (partNameSprite) partNameSprite.visible = false; currentPartName = ''; drawXRPanel();
+}
+function beginEngineAssembly() {
+  if (!engineExploded || assemblyAnimating) return;
+  assemblyAnimating = true; assemblyElapsed = 0; if (mixer) mixer.timeScale = 0;
+  updateStatus('ALIGNING ENGINE COMPONENTS', 'The exploded parts are assembling. Engine animation starts when assembly completes.'); drawXRPanel();
+}
+function updateAssemblyAnimation(delta) {
+  if (!assemblyAnimating) return;
+  assemblyElapsed += delta;
+  let complete = true;
+  for (const component of explodedComponents) {
+    const t = THREE.MathUtils.clamp((assemblyElapsed - component.userData.assemblyDelay) / 1.7, 0, 1);
+    component.position.lerpVectors(component.userData.explodedPosition, component.userData.homePosition, 1 - Math.pow(1 - t, 3));
+    if (t < 1) complete = false;
+  }
+  if (!complete) return;
+  engineExploded = false; assemblyAnimating = false; engineFxObjects.forEach((object) => { object.visible = true; });
+  setPlayback(true); $('engineState').textContent = 'RUNNING';
+  updateStatus('ENGINE ASSEMBLED · RUNNING', 'Point a controller at a part to see its name. Use the panel to hide or show part groups.'); drawXRPanel();
+}
+
 function message(text) {
   toast.textContent = text;
   toast.classList.add('show');
@@ -225,7 +342,7 @@ function updateStatus(status, hint) {
 }
 function setPlayback(next) {
   playing = next;
-  if (mixer) mixer.timeScale = playing ? 1 : 0;
+  if (mixer) mixer.timeScale = playing && !engineExploded && !assemblyAnimating ? 1 : 0;
   $('playLabel').textContent = playing ? 'PAUSE ENGINE' : 'PLAY ENGINE';
   $('playIcon').textContent = playing ? 'Ⅱ' : '▶';
   $('xrPlay').textContent = playing ? 'Ⅱ' : '▶';
@@ -302,9 +419,13 @@ function createRenderer() { if (renderer) return;
   placementReticle.visible = false;
   scene.add(placementReticle);
   setupXRPanel();
+  setupPartNameLabel();
   renderer.setAnimationLoop((_, frame) => {
     const delta = Math.min(clock.getDelta(), 0.05);
-    if (mixer) mixer.update(delta); const combustionTime=mixer?mixer.time:clock.elapsedTime; combustionMaterials.forEach(m=>{m.uniforms.uTime.value=combustionTime;});
+    if (mixer) mixer.update(delta);
+    updateAssemblyAnimation(delta);
+    updatePartNameLabel();
+    const combustionTime=mixer?mixer.time:clock.elapsedTime; combustionMaterials.forEach(m=>{m.uniforms.uTime.value=combustionTime;});
     updateARPlacement(frame);
     updateEngineGrab();
     xrPanel.visible = Boolean(session) && !xrPanelHidden;
@@ -334,6 +455,7 @@ async function loadEngine() {
     model.scale.setScalar(scale);
     model.position.sub(center.multiplyScalar(scale));
     engineRoot.add(model); engineRoot.position.set(0, 0, 0); engineRoot.rotation.y = 0.45; void 0;
+    prepareExplodedComponents(model);
     mixer = new THREE.AnimationMixer(model);
     actions = gltf.animations.map((clip) => mixer.clipAction(clip));
     actions.forEach((action) => action.play());
@@ -513,6 +635,8 @@ async function enterExperience() {
     engineRoot.visible = true;
     await renderer.xr.setSession(session);
     await placeExperienceAtInitialView(session);
+    setExplodedView(true);
+    updateStatus('EXPLODED VIEW READY', 'Press the controller trigger to assemble the engine.');
     engineRoot.userData.twoHandGrabOffset = null;
     document.body.classList.add('in-xr');
     hud.hidden = false;
@@ -542,6 +666,8 @@ function finishXR() {
   engineRoot.visible = true;
   engineRoot.position.set(0, 0, 0);
   engineRoot.quaternion.identity(); engineRoot.scale.setScalar(1);
+  setExplodedView(false);
+  setPlayback(true);
   camera.position.set(1.9, 1.15, 2.65); camera.fov = 45; camera.lookAt(0, -0.1, 0); camera.updateProjectionMatrix(); void 0;
   showAllEngineParts();
   updateStatus('3D ENGINE READY', 'Choose Enter VR Headset or View on Mobile.');
