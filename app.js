@@ -341,8 +341,8 @@ function updateStatus(status, hint) {
   $('hintText').textContent = hint;
 }
 function setPlayback(next) {
-  playing = next;
-  if (mixer) mixer.timeScale = playing && !engineExploded && !assemblyAnimating ? 1 : 0;
+  playing = Boolean(next) && !engineExploded && !assemblyAnimating;
+  if (mixer) mixer.timeScale = playing ? 1 : 0;
   $('playLabel').textContent = playing ? 'PAUSE ENGINE' : 'PLAY ENGINE';
   $('playIcon').textContent = playing ? 'Ⅱ' : '▶';
   $('xrPlay').textContent = playing ? 'Ⅱ' : '▶';
