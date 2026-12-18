@@ -221,7 +221,11 @@ function prepareExplodedComponents(model) {
   engineAssembly = model.getObjectByName('ENGINE_ROOT') || model;
   engineAssembly.updateMatrixWorld(true);
   engineFxObjects = [];
-  model.traverse((object) => { if (object.isMesh && /^FX_/.test(object.name)) engineFxObjects.push(object); });
+  model.traverse((object) => {
+    if (!object.isMesh) return;
+    if (/^FX_Spark_Electrode_/.test(object.name)) { object.visible = false; return; }
+    if (/^FX_/.test(object.name)) engineFxObjects.push(object);
+  });
   const records = [];
   const overallBounds = new THREE.Box3();
   for (const object of [...engineAssembly.children]) {
