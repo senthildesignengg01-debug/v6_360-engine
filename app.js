@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/DRACOLoader.js';
 
+
 const $ = (id) => document.getElementById(id);
 const canvas = $('engineCanvas');
 const hud = $('xrHud');
@@ -48,6 +49,8 @@ const partPatterns = {
 };
 
 
+
+
 const clock=new THREE.Clock();const combustionMaterials=[];const combustionCameraWorld=new THREE.Vector3();function applyCombustionVolumes(model){model.traverse(object=>{if(!object.isMesh||!/^FX_Flame_/.test(object.name))return;object.geometry=object.geometry.clone();const p=object.geometry.attributes.position;let minZ=Infinity;for(let i=0;i<p.count;i++)minZ=Math.min(minZ,p.getZ(i));for(let i=0;i<p.count;i++)p.setZ(i,minZ+(p.getZ(i)-minZ)*1.35);p.needsUpdate=true;object.geometry.computeBoundingBox();const bounds=object.geometry.boundingBox;const material=new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uPhase:{value:(({FX_Flame_L1:0,FX_Flame_R2:1,FX_Flame_R1:2,FX_Flame_L3:3,FX_Flame_L2:4,FX_Flame_R3:5})[object.name]||0)/6},uCameraLocal:{value:new THREE.Vector3()},uMin:{value:bounds.min.clone()},uMax:{value:bounds.max.clone()}},vertexShader:'varying vec3 vLocalPosition;void main(){vLocalPosition=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:['precision highp float;','uniform float uTime;uniform float uPhase;uniform vec3 uCameraLocal;uniform vec3 uMin;uniform vec3 uMax;varying vec3 vLocalPosition;','float h(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}','float n(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}','void main(){float cycle=fract(uTime*0.82+uPhase);float ignitionFlash=exp(-pow((cycle-0.105)/0.055,2.0));float combustionPulse=clamp(ignitionFlash+0.28*exp(-cycle*5.2),0.0,1.0);float smokePulse=0.24+0.76*exp(-max(cycle-0.10,0.0)*2.1);vec3 ray=normalize(vLocalPosition-uCameraLocal),inv=1.0/ray;vec3 a=(uMin-uCameraLocal)*inv,b=(uMax-uCameraLocal)*inv,lo=min(a,b),hi=max(a,b);float start=max(max(max(lo.x,lo.y),lo.z),0.0),end=min(min(hi.x,hi.y),hi.z);if(end<=start)discard;float alpha=0.0;vec3 rgb=vec3(0.0);float ds=(end-start)/24.0;for(int i=0;i<24;i++){float t=start+(float(i)+0.5)*ds;vec3 q=(uCameraLocal+ray*t-uMin)/max(uMax-uMin,vec3(0.0001));float r=length((q.xy-0.5)*2.0),turb=n(vec3(q.xy*5.5,q.z*8.0-uTime*1.7));float edge=mix(0.43,0.13,clamp(q.z,0.0,1.0))+(turb-0.5)*0.18;float flame=(1.0-smoothstep(edge*0.58,edge,r))*smoothstep(0.025,0.18,q.z)*(1.0-smoothstep(0.82,1.0,q.z))*(0.55+turb*0.65)*(0.82+0.18*sin(uTime*24.0+q.z*17.0+turb*5.0))*combustionPulse;float smokeWisp=n(vec3(q.xy*3.2+vec2(0.0,uTime*0.14),q.z*5.0-uTime*0.42));float smokeEdge=0.50-0.14*q.z+(smokeWisp-0.5)*0.20;float smoke=smoothstep(0.35,0.57,q.z)*(1.0-smoothstep(0.94,1.0,q.z))*(1.0-smoothstep(smokeEdge*0.72,smokeEdge,r))*(0.42+turb*0.30)*smokePulse;float sa=1.0-exp(-(flame*2.55+smoke*3.2)*ds*2.7),core=1.0-smoothstep(0.03,0.60,r+(1.0-turb)*0.10);vec3 fire=mix(vec3(1.25,0.025,0.001),vec3(3.5,1.45,0.28),core),col=mix(fire,vec3(0.52,0.49,0.45),clamp(smoke*2.8,0.0,0.82));rgb+=(1.0-alpha)*col*sa;alpha+=(1.0-alpha)*sa;if(alpha>0.985)break;}if(alpha<0.008)discard;gl_FragColor=vec4(rgb/max(alpha,0.001),alpha);}'].join(String.fromCharCode(10)),transparent:true,depthWrite:false,side:THREE.BackSide});material.onBeforeRender=(_r,_s,camera)=>{camera.getWorldPosition(combustionCameraWorld);object.worldToLocal(combustionCameraWorld);material.uniforms.uCameraLocal.value.copy(combustionCameraWorld);};if(Array.isArray(object.material))object.material.forEach(m=>m.dispose());else object.material.dispose();object.material=material;combustionMaterials.push(material);});}function drawXRPanel() {
   const ctx = xrPanelContext;
   const width = xrPanelCanvas.width;
@@ -82,6 +85,7 @@ const clock=new THREE.Clock();const combustionMaterials=[];const combustionCamer
   xrPanelTexture.needsUpdate = true;
 }
 
+
 function roundedRect(ctx, x, y, width, height, radius) {
   ctx.beginPath(); ctx.roundRect(x, y, width, height, radius);
 }
@@ -92,6 +96,7 @@ function drawXRAction(ctx, x, y, width, height, label, action) {
   ctx.fillStyle = '#f3f7f8'; ctx.font = '700 21px Arial'; ctx.textAlign = 'center';
   ctx.fillText(label, x + width / 2, y + 28); ctx.textAlign = 'left';
 }
+
 
 function activateXRPanelAt(uv) {
   const px = uv.x * xrPanelCanvas.width;
@@ -108,6 +113,7 @@ function activateXRPanelAt(uv) {
   }
   drawXRPanel();
 }
+
 
 function setupXRPanel() {
   scene.add(xrPanel);
@@ -138,6 +144,7 @@ function setupXRPanel() {
   }
 }
 
+
 function placeExperienceAtInitialView(xrSession) {
   return new Promise((resolve) => {
     xrSession.requestAnimationFrame((_, frame) => {
@@ -145,16 +152,19 @@ function placeExperienceAtInitialView(xrSession) {
       const pose = referenceSpace && frame.getViewerPose(referenceSpace);
       if (!pose) { resolve(); return; }
 
+
       const { position, orientation } = pose.transform;
       const viewerPosition = new THREE.Vector3(position.x, position.y, position.z);
       const viewerRotation = new THREE.Quaternion(orientation.x, orientation.y, orientation.z, orientation.w);
       const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(viewerRotation);
       const right = new THREE.Vector3(1, 0, 0).applyQuaternion(viewerRotation);
 
+
       // Set the engine once in front of the initial headset pose, then leave it in local-floor space.
       engineRoot.position.copy(viewerPosition).addScaledVector(forward, 1.45);
       engineRoot.position.y = Math.max(0.72, viewerPosition.y - 0.55);
       engineRoot.rotation.set(0, 0.45, 0);
+
 
       // Put the controls beside the engine and face them toward the initial viewer position.
       xrPanel.position.copy(viewerPosition).addScaledVector(forward, 2.55).addScaledVector(right, -0.72);
@@ -166,6 +176,7 @@ function placeExperienceAtInitialView(xrSession) {
   });
 }
 
+
 function updateEngineGrab() {
   if (!session || !engineRoot) return;
   const controllers = xrControllers.filter((controller) => controller.userData?.inputSource?.gamepad);
@@ -175,6 +186,7 @@ function updateEngineGrab() {
     engineRoot.userData.twoHandGrabOffset = null;
     return;
   }
+
 
   // The fixed control panel is never a grab target; only the engine can move.
   const aimedAtEngine = activeControllers.slice(0, 2).every((controller) => {
@@ -199,6 +211,7 @@ function updateEngineGrab() {
   }
 }
 const _controllerPoint = new THREE.Vector3();
+
 
 function message(text) {
   toast.textContent = text;
@@ -258,6 +271,7 @@ function showAllEngineParts() {
   for (const id of Object.keys(partPatterns)) setPartVisible(id, true);
   drawXRPanel();
 }
+
 
 function createRenderer() { if (renderer) return;
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -470,31 +484,27 @@ async function startARExperience() {
   }
 }
 async function enterExperience() {
-  updateStatus('CHECKING HEADSET MODE', 'Checking whether this headset can show the engine over your room.');
+  updateStatus('CHECKING HEADSET PASSTHROUGH', 'Checking for room passthrough support.');
   if (!navigator.xr) {
     updateStatus('WEBXR NOT AVAILABLE', 'Open this page in Meta Quest Browser to use room passthrough.');
     message('This browser does not provide WebXR.');
     return;
   }
   let supportsPassthrough = false;
-  let supportsVR = false;
   try {
     supportsPassthrough = await navigator.xr.isSessionSupported('immersive-ar');
-    supportsVR = await navigator.xr.isSessionSupported('immersive-vr');
   } catch (error) {
-    console.warn('Could not detect headset session modes.', error);
+    console.warn('Could not detect headset passthrough support.', error);
   }
-  if (!supportsPassthrough && !supportsVR) {
-    updateStatus('HEADSET MODE NOT AVAILABLE', 'Use Meta Quest Browser with WebXR support, then try again.');
-    message('This browser does not support a compatible immersive session.');
+  if (!supportsPassthrough) {
+    updateStatus('HEADSET PASSTHROUGH NOT AVAILABLE', 'Use Meta Quest Browser with immersive AR support, then try again.');
+    message('Passthrough is unavailable here, so the page did not open a black VR scene.');
     return;
   }
-  // immersive-vr is an opaque virtual scene; immersive-ar lets the headset show passthrough.
-  const sessionMode = supportsPassthrough ? 'immersive-ar' : 'immersive-vr';
   try {
-    session = await navigator.xr.requestSession(sessionMode, {
-      requiredFeatures: supportsPassthrough ? ['local-floor'] : [],
-      optionalFeatures: supportsPassthrough ? ['bounded-floor', 'dom-overlay'] : ['local-floor', 'bounded-floor', 'dom-overlay'],
+    session = await navigator.xr.requestSession('immersive-ar', {
+      requiredFeatures: ['local-floor'],
+      optionalFeatures: ['bounded-floor', 'dom-overlay'],
       domOverlay: { root: hud }
     });
     arPlacementActive = false;
@@ -508,17 +518,12 @@ async function enterExperience() {
     hud.hidden = false;
     xrPanel.visible = true;
     drawXRPanel();
-    updateStatus(
-      supportsPassthrough ? 'ROOM PASSTHROUGH ACTIVE' : 'VR SESSION ACTIVE',
-      supportsPassthrough
-        ? 'The engine is anchored in your room. Use controller triggers for parts.'
-        : 'This headset only offers opaque VR, so its room view cannot be shown. Use controller triggers for parts.'
-    );
+    updateStatus('ROOM PASSTHROUGH ACTIVE', 'The engine is anchored in your room. Use controller triggers for parts.');
     session.addEventListener('end', finishXR, { once: true });
   } catch (error) {
     console.error(error);
-    updateStatus('HEADSET SESSION FAILED', 'Check headset browser permissions and try again.');
-    message('Could not start the headset session.');
+    updateStatus('HEADSET PASSTHROUGH FAILED', 'Check headset browser permissions and try again.');
+    message('Could not start room passthrough.');
   }
 }
 function finishXR() {
@@ -600,7 +605,3 @@ function resizeRendererView() {
 }
 window.addEventListener('resize', resizeRendererView);
 engineLoadPromise = loadEngine();
-
-
-
-
