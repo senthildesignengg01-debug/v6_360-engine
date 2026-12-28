@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/DRACOLoader.js';
 
 
 const $ = (id) => document.getElementById(id);
@@ -405,11 +404,15 @@ async function loadEngine() {
   createRenderer();
   try {
     const loader = new GLTFLoader();
-    const draco = new DRACOLoader();
-    draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
-    loader.setDRACOLoader(draco);
-    loader.dracoLoader = draco;
-    const gltf = await loader.loadAsync(new URL('assets/v6-engine-smoke-ignition-clean-r4.glb?v=v6-smoke-clean-r4-20261216', import.meta.url).href);
+    const modelUrl = new URL('assets/v6-engine-web.glb.gz?v=web-r31', import.meta.url);
+    const response = await fetch(modelUrl);
+    if (!response.ok) throw new Error('Engine download failed: HTTP ' + response.status);
+    const downloaded = await response.arrayBuffer();
+    const header = new Uint8Array(downloaded, 0, Math.min(2, downloaded.byteLength));
+    const compressed = header[0] === 0x1f && header[1] === 0x8b;
+    if (compressed && !globalThis.DecompressionStream) throw new Error('This browser does not support gzip decompression.');
+    const bytes = compressed ? await new Response(new Blob([downloaded]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : downloaded;
+    const gltf = await loader.parseAsync(bytes, new URL('.', modelUrl).href);
     const model = gltf.scene; applyCombustionVolumes(model);
     collectPartMeshes(model);
     model.updateMatrixWorld(true);
